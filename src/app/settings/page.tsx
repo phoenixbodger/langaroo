@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState, type ChangeEvent } from "react";
 import {
   BadgeCheck,
   Download,
@@ -8,6 +8,7 @@ import {
   EyeOff,
   RotateCcw,
   Settings,
+  Upload,
 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -44,6 +45,11 @@ import {
 import { Slider } from "@/components/ui/slider";
 import { useHydrated } from "@/hooks/useHydrated";
 import { AI_PROVIDERS, DEFAULT_AI_SETTINGS } from "@/lib/constants";
+import {
+  downloadBackup,
+  exportBackup,
+  importBackup,
+} from "@/lib/db/backup";
 import { clearPhoneticsCache } from "@/lib/db/phonetics-cache";
 import { usePWAStore } from "@/stores/pwa-store";
 import { useSettingsStore } from "@/stores/settings-store";
@@ -66,6 +72,43 @@ export default function SettingsPage() {
   const promptInstall = usePWAStore((state) => state.promptInstall);
 
   const [showKey, setShowKey] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  async function handleExport() {
+    try {
+      const backup = await exportBackup();
+      downloadBackup(backup);
+      const total = Object.values(backup.counts).reduce(
+        (sum, count) => sum + count,
+        0
+      );
+      toast.success(`Backup downloaded (${total} items)`);
+    } catch (error) {
+      console.error("Backup export failed", error);
+      toast.error("Could not create the backup.");
+    }
+  }
+
+  async function handleImportFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as unknown;
+      const summary = await importBackup(parsed);
+      const total = Object.values(summary).reduce(
+        (sum, count) => sum + (count ?? 0),
+        0
+      );
+      toast.success(`Imported ${total} items from backup`);
+    } catch (error) {
+      console.error("Backup import failed", error);
+      toast.error(
+        error instanceof Error ? error.message : "Could not import the backup."
+      );
+    }
+  }
 
   if (!hydrated) {
     return (
@@ -316,6 +359,41 @@ export default function SettingsPage() {
                 <SelectItem value="ruby">Ruby text</SelectItem>
               </SelectContent>
             </Select>
+          </CardContent>
+        </Card>
+
+        {/* Backup */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Backup &amp; restore</CardTitle>
+            <CardDescription>
+              Export all of your articles, vocabulary, notes, conversations,
+              quizzes and progress to a JSON file, or merge a previous backup
+              back in. Settings and API keys are not included.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void handleExport()}
+            >
+              <Download className="h-4 w-4" /> Export backup
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <Upload className="h-4 w-4" /> Import backup
+            </Button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="application/json,.json"
+              className="hidden"
+              onChange={(event) => void handleImportFile(event)}
+            />
           </CardContent>
         </Card>
 

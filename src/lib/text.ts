@@ -118,8 +118,3 @@ export function segmentWords(text: string, locale = "en"): TextToken[] {
   }
   return tokens;
 }
-
-/** Locale for a language code, used by Intl.Segmenter */
-export function localeFor(language: string): string {
-  return language;
-}

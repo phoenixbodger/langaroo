@@ -1,8 +1,15 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Check, ClipboardCheck, Loader2, X } from "lucide-react";
+import {
+  ArrowLeft,
+  Check,
+  ClipboardCheck,
+  Loader2,
+  Trash2,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Badge } from "@/components/ui/badge";
@@ -25,9 +32,9 @@ import {
   parseGradingResults,
 } from "@/lib/ai/prompts";
 import { getLanguage } from "@/lib/constants";
-import { saveQuiz, updateQuiz } from "@/lib/db/lessons";
+import { deleteQuiz, listQuizzes, saveQuiz, updateQuiz } from "@/lib/db/lessons";
 import { markdownToPlainText } from "@/lib/text";
-import { cn, excerpt } from "@/lib/utils";
+import { cn, excerpt, formatRelativeTime } from "@/lib/utils";
 import { useSettingsStore } from "@/stores/settings-store";
 import type { Article, ComprehensionQuiz, QuizQuestion } from "@/types";
 
@@ -44,8 +51,30 @@ export default function ComprehensionPage() {
   const [grading, setGrading] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pastQuizzes, setPastQuizzes] = useState<ComprehensionQuiz[]>([]);
 
   const aiReady = isAIConfigured(aiSettings);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    let cancelled = false;
+    listQuizzes()
+      .then((list) => {
+        if (!cancelled) setPastQuizzes(list);
+      })
+      .catch((err) => console.error("Failed to load quizzes", err));
+    return () => {
+      cancelled = true;
+    };
+  }, [hydrated]);
+
+  async function refreshPastQuizzes() {
+    try {
+      setPastQuizzes(await listQuizzes());
+    } catch (err) {
+      console.error("Failed to refresh quizzes", err);
+    }
+  }
 
   const languageArticles = useMemo(() => {
     const forLanguage = articles.filter(
@@ -88,6 +117,7 @@ export default function ComprehensionPage() {
       setArticleTitle(article.title);
       setAnswers({});
       setDone(false);
+      await refreshPastQuizzes();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to generate a quiz.");
     } finally {
@@ -170,6 +200,7 @@ export default function ComprehensionPage() {
       });
       if (updated) setQuiz(updated);
       setDone(true);
+      await refreshPastQuizzes();
       toast.success(`Score: ${score}%`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not grade the quiz.");
@@ -183,6 +214,42 @@ export default function ComprehensionPage() {
     setAnswers({});
     setDone(false);
     setError(null);
+  }
+
+  function openQuiz(saved: ComprehensionQuiz) {
+    setQuiz(saved);
+    const article = articles.find((item) => item.id === saved.articleId);
+    setArticleTitle(article?.title ?? "Deleted article");
+    const prefilled: Record<string, string> = {};
+    for (const question of saved.questions) {
+      if (question.userAnswer) prefilled[question.id] = question.userAnswer;
+    }
+    setAnswers(prefilled);
+    setDone(Boolean(saved.completedAt));
+    setError(null);
+  }
+
+  function handleRetake() {
+    if (!quiz) return;
+    const empty: Record<string, string> = {};
+    for (const question of quiz.questions) empty[question.id] = "";
+    setAnswers(empty);
+    setQuiz({
+      ...quiz,
+      questions: quiz.questions.map((question) => ({
+        ...question,
+        userAnswer: undefined,
+        isCorrect: undefined,
+        feedback: undefined,
+      })),
+    });
+    setDone(false);
+  }
+
+  async function handleDeleteQuiz(id: string) {
+    await deleteQuiz(id);
+    await refreshPastQuizzes();
+    toast.success("Quiz deleted");
   }
 
   if (quiz) {
@@ -202,12 +269,17 @@ export default function ComprehensionPage() {
         </div>
 
         {done && (
-          <div className="mb-4 rounded-xl border p-4">
-            <p className="text-sm text-muted-foreground">Your score</p>
-            <p className="text-3xl font-bold">{quiz.score ?? 0}%</p>
-            <p className="text-sm text-muted-foreground">
-              {correctCount} of {quiz.questions.length} correct
-            </p>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4">
+            <div>
+              <p className="text-sm text-muted-foreground">Your score</p>
+              <p className="text-3xl font-bold">{quiz.score ?? 0}%</p>
+              <p className="text-sm text-muted-foreground">
+                {correctCount} of {quiz.questions.length} correct
+              </p>
+            </div>
+            <Button variant="outline" size="sm" onClick={handleRetake}>
+              Try again
+            </Button>
           </div>
         )}
 
@@ -401,6 +473,63 @@ export default function ComprehensionPage() {
               </Card>
             );
           })}
+        </div>
+      )}
+
+      {pastQuizzes.length > 0 && (
+        <div className="mt-8">
+          <h2 className="mb-3 font-medium">Past quizzes</h2>
+          <div className="flex flex-col gap-2">
+            {pastQuizzes.map((saved) => {
+              const quizLanguage = getLanguage(saved.language);
+              const article = articles.find(
+                (item) => item.id === saved.articleId
+              );
+              return (
+                <div
+                  key={saved.id}
+                  className="flex flex-wrap items-center gap-3 rounded-lg border p-3"
+                >
+                  <button
+                    type="button"
+                    className="min-w-0 flex-1 text-left"
+                    onClick={() => openQuiz(saved)}
+                  >
+                    <p className="truncate font-medium">
+                      {article?.title ?? "Deleted article"}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      <span aria-hidden className="mr-1">
+                        {quizLanguage.flag}
+                      </span>
+                      {quizLanguage.name} · {saved.questions.length} questions ·{" "}
+                      {saved.completedAt
+                        ? `score ${saved.score ?? 0}% · ${formatRelativeTime(
+                            saved.completedAt
+                          )}`
+                        : `created ${formatRelativeTime(saved.createdAt)}`}
+                    </p>
+                  </button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => openQuiz(saved)}
+                  >
+                    {saved.completedAt ? "Review" : "Continue"}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Delete quiz"
+                    className="text-destructive hover:text-destructive"
+                    onClick={() => void handleDeleteQuiz(saved.id)}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
     </div>

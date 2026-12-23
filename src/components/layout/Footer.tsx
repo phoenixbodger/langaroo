@@ -5,7 +5,6 @@ import { useSyncStore } from "@/stores/sync-store";
 
 export function Footer() {
   const online = useSyncStore((state) => state.online);
-  const queued = useSyncStore((state) => state.tasks.length);
 
   return (
     <footer className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3 text-xs text-muted-foreground">
@@ -22,7 +21,6 @@ export function Footer() {
             <span>Offline — your data is still available</span>
           </>
         )}
-        {queued > 0 && <span>· {queued} queued</span>}
       </span>
     </footer>
   );

@@ -2,12 +2,18 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { convertToPhonetics } from "@/lib/phonetics";
+import {
+  getCachedPhonetics,
+  phoneticsCacheKey,
+  setCachedPhonetics,
+} from "@/lib/db/phonetics-cache";
 import type { LanguageCode, PhoneticsResult } from "@/types";
 
 /**
  * Converts a list of sentences to phonetic runs for a language.
  * Results are null while computing; callers should render identity runs as
- * a fallback until then.
+ * a fallback until then. Results are cached in IndexedDB so reopening an
+ * article does not recompute phonetics (especially helpful for Japanese).
  */
 export function useSentencePhonetics(
   sentences: string[],
@@ -33,7 +39,22 @@ export function useSentencePhonetics(
         const current = sentencesRef.current;
         const converted: PhoneticsResult[] = [];
         for (const sentence of current) {
-          converted.push(await convertToPhonetics(language, sentence));
+          const cacheKey = phoneticsCacheKey(language, sentence);
+          const cached = await getCachedPhonetics(cacheKey).catch(() => undefined);
+          if (cached) {
+            converted.push({
+              language,
+              runs: cached,
+              granularity: "word",
+            });
+            continue;
+          }
+          const result = await convertToPhonetics(language, sentence);
+          converted.push(result);
+          // Only persist results that actually contain phonetics
+          if (result.runs.some((run) => run.phonetic)) {
+            void setCachedPhonetics(cacheKey, result.runs).catch(() => {});
+          }
         }
         if (!cancelled) setResults(converted);
       } finally {

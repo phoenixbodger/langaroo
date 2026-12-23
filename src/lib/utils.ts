@@ -23,16 +23,6 @@ export function simpleHash(input: string): string {
   return (hash >>> 0).toString(36);
 }
 
-/** URL-safe slug from arbitrary text */
-export function slugify(input: string): string {
-  return input
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9\s-]/g, "")
-    .replace(/\s+/g, "-")
-    .replace(/-+/g, "-");
-}
-
 export function formatRelativeTime(timestamp: number): string {
   return formatDistanceToNow(new Date(timestamp), { addSuffix: true });
 }
@@ -57,10 +47,4 @@ export function excerpt(text: string, maxLength = 140): string {
     .trim();
   if (plain.length <= maxLength) return plain;
   return `${plain.slice(0, maxLength).trimEnd()}…`;
-}
-
-/** Rough reading-time estimate in minutes */
-export function estimateReadingMinutes(text: string): number {
-  const words = text.trim().split(/\s+/).filter(Boolean).length;
-  return Math.max(1, Math.round(words / 200));
 }

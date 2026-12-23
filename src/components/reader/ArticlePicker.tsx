@@ -13,11 +13,16 @@ import {
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useArticles } from "@/hooks/useArticles";
-import { getLanguage } from "@/lib/constants";
+import { useHydrated } from "@/hooks/useHydrated";
+import { getLanguage, SAMPLE_ARTICLE_ID } from "@/lib/constants";
 import { excerpt, formatRelativeTime } from "@/lib/utils";
+import { useSettingsStore } from "@/stores/settings-store";
 
 /** Shown when the reader has no article selected */
 export function ArticlePicker() {
+  const hydrated = useHydrated();
+  const activeLanguage = useSettingsStore((state) => state.activeLanguage);
+  const activeLanguageDef = getLanguage(activeLanguage);
   const { articles, loading } = useArticles();
 
   return (
@@ -35,7 +40,7 @@ export function ArticlePicker() {
         }
       />
 
-      {loading ? (
+      {loading || !hydrated ? (
         <div className="flex flex-col gap-3">
           {[0, 1, 2].map((index) => (
             <Skeleton key={index} className="h-24 w-full rounded-xl" />
@@ -45,13 +50,21 @@ export function ArticlePicker() {
         <div className="rounded-lg border border-dashed p-10 text-center">
           <p className="font-medium">Nothing to read yet</p>
           <p className="mt-1 text-sm text-muted-foreground">
-            Add an article first, then come back to read it here.
+            Add an article first, then come back to read it here — or try a
+            sample sentence in {activeLanguageDef.name}.
           </p>
-          <Button className="mt-4" asChild>
-            <Link href="/articles?new=1">
-              <Plus className="h-4 w-4" /> Add an article
-            </Link>
-          </Button>
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            <Button asChild>
+              <Link href="/articles?new=1">
+                <Plus className="h-4 w-4" /> Add an article
+              </Link>
+            </Button>
+            <Button variant="outline" asChild>
+              <Link href={`/reader?id=${SAMPLE_ARTICLE_ID}`}>
+                Try a sample: {activeLanguageDef.nativeName}
+              </Link>
+            </Button>
+          </div>
         </div>
       ) : (
         <div className="flex flex-col gap-3">

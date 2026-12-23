@@ -263,6 +263,9 @@ export const CHAT_SCENARIOS = [
   },
 ] as const;
 
+/** Synthetic article id used by the reader to preview a language sample */
+export const SAMPLE_ARTICLE_ID = "sample";
+
 export const APP_NAME = "Langaroo";
 export const APP_DESCRIPTION =
   "Learn languages by reading: add articles, read with phonetics and text-to-speech, build vocabulary lists, and practice with AI lessons.";

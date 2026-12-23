@@ -28,6 +28,9 @@ export const metadata: Metadata = {
   description: APP_DESCRIPTION,
   applicationName: APP_NAME,
   manifest: `${basePath}/manifest.json`,
+  icons: {
+    apple: `${basePath}/icons/apple-touch-icon.png`,
+  },
   appleWebApp: {
     capable: true,
     title: APP_NAME,

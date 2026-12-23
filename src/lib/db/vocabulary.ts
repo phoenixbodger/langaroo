@@ -151,19 +151,6 @@ export async function reviewWord(
   return updated;
 }
 
-/** Words that are due for review now, scoped to a list or language */
-export async function listDueWords(options?: {
-  listId?: string;
-  language?: LanguageCode;
-}): Promise<VocabularyWord[]> {
-  let words = options?.listId
-    ? await db.vocabularyWords.where("listId").equals(options.listId).toArray()
-    : await listAllWords(options?.language);
-  const now = Date.now();
-  words = words.filter((word) => word.srs.due <= now);
-  return words.sort((a, b) => a.srs.due - b.srs.due);
-}
-
 export async function countDueWords(language?: LanguageCode): Promise<number> {
   const words = await listAllWords(language);
   const now = Date.now();

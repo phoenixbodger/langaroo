@@ -16,7 +16,8 @@ features call an OpenAI-compatible endpoint the user configures
 - **Reader** — plays the article aloud with the Web Speech API, highlights the
   word being spoken, supports per-sentence playback, speed/voice selection,
   and shows phonetics (inline or ruby) for all 12 languages. Click any word to
-  save it to a vocabulary list with its context sentence.
+  save it to a vocabulary list with its context sentence. A built-in sample
+  sentence per language lets you try the reader without adding an article.
 - **Vocabulary** — lists, words with auto-suggested phonetics, flashcards and
   SM-2 spaced repetition study sessions.
 - **References** — built-in pronunciation + grammar guides for every language
@@ -27,7 +28,10 @@ features call an OpenAI-compatible endpoint the user configures
   - **AI Chat** — streaming tutor conversations with scenarios (free talk,
     restaurant, directions, grammar questions, daily life).
   - **Reading comprehension** — AI-generated multiple-choice and short-answer
-    questions about your articles, with AI grading and feedback.
+    questions about your articles, with AI grading and feedback. Quizzes are
+    saved and can be reviewed, retaken or deleted.
+- **Backup & restore** — export all articles, vocabulary, notes, chats, quizzes
+  and progress to a JSON file from Settings and merge a backup back in.
 - **PWA** — installable, offline-first (service worker + runtime caching),
   with an offline fallback page and install prompt.
 
@@ -65,9 +69,19 @@ npm run dev        # http://localhost:3000
 npm run build      # static export into ./out
 npm run typecheck
 npm run lint
+npm test           # vitest unit tests
 ```
 
 Node 20+ recommended.
+
+### Testing
+
+`npm test` runs the vitest suite (`src/**/*.test.ts`): the SM-2 scheduler, the
+phonetics providers for every language, the AI response parsers and the text
+utilities (markdown stripping, sentence splitting, word segmentation).
+
+`npm run generate:icons` regenerates the PNG PWA icons from
+`scripts/generate-icons.mjs` (dependency-free PNG encoder).
 
 ### Connecting the AI
 
@@ -95,6 +109,9 @@ to that endpoint.
 If you deploy to a user/organization site (`<user>.github.io`) or a custom
 domain, remove the `NEXT_PUBLIC_BASE_PATH` env from the workflow.
 
+Pull requests run typecheck, lint, tests and a build via
+`.github/workflows/ci.yml`.
+
 ## Project structure
 
 ```
@@ -111,7 +128,7 @@ src/
     markdown/              Sanitized Markdown renderer
     ui/                    shadcn/ui primitives
   lib/
-    db/                    Dexie schema + repositories (articles, vocabulary, lessons, …)
+    db/                    Dexie schema, repositories and JSON backup/restore
     phonetics/             12 language providers + safe engine with identity fallback
     ai/                    OpenAI-compatible client, prompts, JSON parsing
     lessons/, references/  Built-in grammar lessons and reference content
@@ -120,6 +137,7 @@ src/
   stores/                  Persisted settings, PWA install, connectivity/queue
   types/                   Shared TypeScript types
 scripts/copy-kuromoji-dict.mjs   Copies kuromoji dict into public/dict (postinstall/prebuild)
+scripts/generate-icons.mjs       Regenerates the PNG PWA icons (npm run generate:icons)
 ```
 
 ## Notes & limitations

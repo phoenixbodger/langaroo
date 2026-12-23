@@ -8,7 +8,9 @@ import { ArticlePicker } from "@/components/reader/ArticlePicker";
 import { ReaderView } from "@/components/reader/ReaderView";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { getLanguage, SAMPLE_ARTICLE_ID } from "@/lib/constants";
 import { getArticle } from "@/lib/db/articles";
+import { useSettingsStore } from "@/stores/settings-store";
 import type { Article } from "@/types";
 
 function ReaderSkeleton() {
@@ -30,6 +32,7 @@ function ReaderSkeleton() {
 function ReaderContent() {
   const searchParams = useSearchParams();
   const id = searchParams.get("id");
+  const activeLanguage = useSettingsStore((state) => state.activeLanguage);
   const [article, setArticle] = useState<Article | null | undefined>(
     undefined
   );
@@ -38,6 +41,20 @@ function ReaderContent() {
     let cancelled = false;
     if (!id) {
       setArticle(undefined);
+      return;
+    }
+    if (id === SAMPLE_ARTICLE_ID) {
+      // Synthetic, unsaved article with the language's sample sentence
+      const language = getLanguage(activeLanguage);
+      setArticle({
+        id: SAMPLE_ARTICLE_ID,
+        title: `Sample: ${language.name}`,
+        language: activeLanguage,
+        content: language.sampleText,
+        tags: [],
+        createdAt: 0,
+        updatedAt: 0,
+      });
       return;
     }
     setArticle(undefined);
@@ -52,7 +69,7 @@ function ReaderContent() {
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, activeLanguage]);
 
   if (!id) return <ArticlePicker />;
   if (article === undefined) return <ReaderSkeleton />;

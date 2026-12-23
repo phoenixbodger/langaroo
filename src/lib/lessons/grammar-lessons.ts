@@ -21,7 +21,3 @@ export function getLessonsForLanguage(
 ): GrammarLesson[] {
   return GRAMMAR_LESSONS.filter((lesson) => lesson.language === language);
 }
-
-export function getLessonById(id: string): GrammarLesson | undefined {
-  return GRAMMAR_LESSONS.find((lesson) => lesson.id === id);
-}
