@@ -1,0 +1,42 @@
+import Dexie, { type Table } from "dexie";
+import type {
+  Article,
+  ChatSession,
+  ComprehensionQuiz,
+  LessonProgress,
+  PhoneticCacheEntry,
+  Reference,
+  VocabularyList,
+  VocabularyWord,
+} from "@/types";
+
+/**
+ * Langaroo's local-only database. Everything lives in the browser's IndexedDB,
+ * so the app works fully offline and needs no backend.
+ */
+export class LangarooDB extends Dexie {
+  articles!: Table<Article, string>;
+  vocabularyLists!: Table<VocabularyList, string>;
+  vocabularyWords!: Table<VocabularyWord, string>;
+  references!: Table<Reference, string>;
+  lessonProgress!: Table<LessonProgress, string>;
+  chatSessions!: Table<ChatSession, string>;
+  comprehensionQuizzes!: Table<ComprehensionQuiz, string>;
+  phoneticCache!: Table<PhoneticCacheEntry, string>;
+
+  constructor() {
+    super("langaroo");
+    this.version(1).stores({
+      articles: "id, language, title, createdAt, updatedAt, *tags",
+      vocabularyLists: "id, language, name, createdAt",
+      vocabularyWords: "id, listId, language, term, createdAt",
+      references: "id, language, category, title",
+      lessonProgress: "lessonId, lastAttemptAt",
+      chatSessions: "id, language, updatedAt",
+      comprehensionQuizzes: "id, articleId, language, createdAt",
+      phoneticCache: "key, createdAt",
+    });
+  }
+}
+
+export const db = new LangarooDB();

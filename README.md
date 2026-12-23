@@ -1,0 +1,136 @@
+# Langaroo 🦘
+
+A local-first language learning app that deploys as a static site on GitHub
+Pages. Add articles, read them with phonetics and spoken word-by-word
+highlighting, grow vocabulary with spaced repetition, keep references, and
+practice with grammar lessons, AI conversation and reading comprehension.
+
+Everything runs in the browser: **no backend**, data stays in IndexedDB, and AI
+features call an OpenAI-compatible endpoint the user configures
+(OpenAI, OpenRouter, local Ollama or llama.cpp).
+
+## Features
+
+- **Articles** — add/edit/delete Markdown articles per language, with tags,
+  search and language filtering.
+- **Reader** — plays the article aloud with the Web Speech API, highlights the
+  word being spoken, supports per-sentence playback, speed/voice selection,
+  and shows phonetics (inline or ruby) for all 12 languages. Click any word to
+  save it to a vocabulary list with its context sentence.
+- **Vocabulary** — lists, words with auto-suggested phonetics, flashcards and
+  SM-2 spaced repetition study sessions.
+- **References** — built-in pronunciation + grammar guides for every language
+  and general IPA/study references, plus your own Markdown notes.
+- **Lessons**
+  - **Grammar** — built-in interactive lessons for each language and
+    AI-generated exercise sets on any topic.
+  - **AI Chat** — streaming tutor conversations with scenarios (free talk,
+    restaurant, directions, grammar questions, daily life).
+  - **Reading comprehension** — AI-generated multiple-choice and short-answer
+    questions about your articles, with AI grading and feedback.
+- **PWA** — installable, offline-first (service worker + runtime caching),
+  with an offline fallback page and install prompt.
+
+## Languages
+
+Chinese, Japanese, Korean, Arabic, Hindi, Greek, Russian, Ukrainian, French,
+Italian, Spanish, Portuguese.
+
+| Language | Phonetics | Library / method |
+| --- | --- | --- |
+| Chinese | Pinyin | `pinyin-pro` |
+| Japanese | Furigana | `kuroshiro-analyzer-kuromoji` (dictionary served from `/dict`) |
+| Korean | Romanization | Unicode syllable decomposition + RR tables |
+| Arabic | Transliteration | character table |
+| Hindi | IAST | Devanagari transliteration rules |
+| Greek | Romanization | digraph + letter table |
+| Russian / Ukrainian | Transliteration | Cyrillic tables |
+| French / Italian / Spanish / Portuguese | IPA (approximate) | rule-based G2P |
+
+## Tech stack
+
+- Next.js 14 (App Router, static export) + React 18 + TypeScript
+- Tailwind CSS + shadcn/ui (Radix)
+- Dexie (IndexedDB) for all data
+- Zustand (persisted settings) + next-themes
+- Web Speech API for TTS and word boundary events
+- `next-pwa` service worker + `workbox-window` registration
+- `marked` + `DOMPurify` for Markdown rendering
+
+## Getting started
+
+```bash
+npm install        # also copies the kuromoji dictionary into public/dict
+npm run dev        # http://localhost:3000
+npm run build      # static export into ./out
+npm run typecheck
+npm run lint
+```
+
+Node 20+ recommended.
+
+### Connecting the AI
+
+Open **Settings → AI provider** and pick one:
+
+| Provider | Base URL | Notes |
+| --- | --- | --- |
+| OpenRouter | `https://openrouter.ai/api/v1` | API key required |
+| OpenAI | `https://api.openai.com/v1` | API key required |
+| Ollama | `http://localhost:11434/v1` | start with `OLLAMA_ORIGINS=* ollama serve` so the browser can call it |
+| llama.cpp | `http://localhost:8080/v1` | `llama-server` exposes the OpenAI-compatible endpoint |
+| Custom | any OpenAI-compatible URL | optional key |
+
+The key and endpoint are stored in `localStorage` on your device and only sent
+to that endpoint.
+
+## Deploying to GitHub Pages
+
+1. Push the repository to GitHub (branch `main`).
+2. In **Settings → Pages**, set **Source** to **GitHub Actions**.
+3. The workflow in `.github/workflows/deploy.yml` builds with
+   `NEXT_PUBLIC_BASE_PATH=/<repo-name>` and deploys `./out`.
+4. Your app appears at `https://<user>.github.io/<repo-name>/`.
+
+If you deploy to a user/organization site (`<user>.github.io`) or a custom
+domain, remove the `NEXT_PUBLIC_BASE_PATH` env from the workflow.
+
+## Project structure
+
+```
+src/
+  app/                     Routes: /, /articles, /reader, /vocabulary, /references,
+                           /lessons/{grammar,chat,comprehension}, /settings, /offline
+  components/
+    layout/                Sidebar, header, language selector, theme toggle, install button
+    articles/              Article cards, markdown editor dialog
+    reader/                ReaderView, SentenceView, controls, add-word dialog, picker
+    vocabulary/            Lists, word form/row, flashcards, SRS study session
+    references/            Reference cards, form, detail
+    lessons/               ExercisePlayer (grammar exercises)
+    markdown/              Sanitized Markdown renderer
+    ui/                    shadcn/ui primitives
+  lib/
+    db/                    Dexie schema + repositories (articles, vocabulary, lessons, …)
+    phonetics/             12 language providers + safe engine with identity fallback
+    ai/                    OpenAI-compatible client, prompts, JSON parsing
+    lessons/, references/  Built-in grammar lessons and reference content
+    pwa/, tts/, text.ts    Service worker, speech helpers, sentence/word segmentation
+  hooks/                   useArticles, useVocabulary, useReferences, useTTS, useVoices, …
+  stores/                  Persisted settings, PWA install, connectivity/queue
+  types/                   Shared TypeScript types
+scripts/copy-kuromoji-dict.mjs   Copies kuromoji dict into public/dict (postinstall/prebuild)
+```
+
+## Notes & limitations
+
+- Phonetics for French, Italian, Spanish, Portuguese are rule-based
+  approximations, not a full phonemizer; treat them as a learning aid.
+- Word highlighting relies on `SpeechSynthesis` boundary events (best in
+  Chromium and Firefox); elsewhere sentence-level highlighting is used.
+- The Japanese furigana provider downloads the kuromoji dictionary (~few MB)
+  the first time it is used; if loading fails the reader falls back to plain
+  text.
+- AI features require network access to your configured endpoint; all other
+  features work offline.
+- Data is per-browser. Clearing site data removes everything.

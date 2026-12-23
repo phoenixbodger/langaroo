@@ -1,0 +1,156 @@
+import type { AISettings } from "@/types";
+
+export interface ChatCompletionMessage {
+  role: "system" | "user" | "assistant";
+  content: string;
+}
+
+export interface ChatCompletionOptions {
+  settings: AISettings;
+  messages: ChatCompletionMessage[];
+  signal?: AbortSignal;
+  /** Called for each streamed token */
+  onToken?: (token: string) => void;
+}
+
+export class AIError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "AIError";
+  }
+}
+
+/** True when the endpoint and model look usable */
+export function isAIConfigured(settings: AISettings): boolean {
+  return Boolean(settings.baseUrl.trim() && settings.model.trim());
+}
+
+/**
+ * Call an OpenAI-compatible /chat/completions endpoint with streaming.
+ * Works with OpenAI, OpenRouter, Ollama and llama.cpp.
+ */
+export async function chatCompletion({
+  settings,
+  messages,
+  signal,
+  onToken,
+}: ChatCompletionOptions): Promise<string> {
+  const baseUrl = settings.baseUrl.trim().replace(/\/+$/, "");
+  if (!baseUrl) {
+    throw new AIError(
+      "No AI endpoint configured. Open Settings and choose a provider."
+    );
+  }
+  if (!settings.model.trim()) {
+    throw new AIError("No model configured. Open Settings to set a model.");
+  }
+
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+  if (settings.apiKey.trim()) {
+    headers.Authorization = `Bearer ${settings.apiKey.trim()}`;
+  }
+  if (baseUrl.includes("openrouter.ai")) {
+    headers["X-Title"] = "Langaroo";
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}/chat/completions`, {
+      method: "POST",
+      headers,
+      signal,
+      body: JSON.stringify({
+        model: settings.model,
+        messages,
+        temperature: settings.temperature,
+        stream: true,
+      }),
+    });
+  } catch (error) {
+    if ((error as Error).name === "AbortError") throw error;
+    throw new AIError(
+      `Could not reach the AI endpoint at ${baseUrl}. Check the URL, your connection, and CORS settings (for Ollama set OLLAMA_ORIGINS=*).`
+    );
+  }
+
+  if (!response.ok) {
+    const detail = await response.text().catch(() => "");
+    throw new AIError(
+      `AI request failed (${response.status} ${response.statusText}). ${detail.slice(0, 300)}`
+    );
+  }
+
+  // Fallback for servers that ignore stream:true and return plain JSON
+  if (!response.body) {
+    const data = (await response.json()) as {
+      choices?: { message?: { content?: string } }[];
+    };
+    const content = data.choices?.[0]?.message?.content ?? "";
+    onToken?.(content);
+    return content;
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let full = "";
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+
+    let newline = buffer.indexOf("\n");
+    while (newline >= 0) {
+      const line = buffer.slice(0, newline).trim();
+      buffer = buffer.slice(newline + 1);
+      newline = buffer.indexOf("\n");
+
+      if (!line.startsWith("data:")) continue;
+      const payload = line.slice(5).trim();
+      if (!payload || payload === "[DONE]") continue;
+
+      try {
+        const json = JSON.parse(payload) as {
+          choices?: { delta?: { content?: string } }[];
+        };
+        const token = json.choices?.[0]?.delta?.content ?? "";
+        if (token) {
+          full += token;
+          onToken?.(token);
+        }
+      } catch {
+        // Ignore malformed keep-alive chunks
+      }
+    }
+  }
+
+  return full;
+}
+
+/** Extract the first JSON array/object from a model response */
+export function extractJson<T>(raw: string): T | null {
+  const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = fenced ? fenced[1] : raw;
+  const startArray = candidate.indexOf("[");
+  const startObject = candidate.indexOf("{");
+  let start = -1;
+  let close = "";
+  if (startArray >= 0 && (startObject < 0 || startArray < startObject)) {
+    start = startArray;
+    close = "]";
+  } else if (startObject >= 0) {
+    start = startObject;
+    close = "}";
+  }
+  if (start < 0) return null;
+  const end = candidate.lastIndexOf(close);
+  if (end <= start) return null;
+  try {
+    return JSON.parse(candidate.slice(start, end + 1)) as T;
+  } catch {
+    return null;
+  }
+}

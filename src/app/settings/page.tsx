@@ -1,0 +1,395 @@
+"use client";
+
+import { useState } from "react";
+import {
+  BadgeCheck,
+  Download,
+  Eye,
+  EyeOff,
+  RotateCcw,
+  Settings,
+} from "lucide-react";
+import { toast } from "sonner";
+import { PageHeader } from "@/components/layout/PageHeader";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Slider } from "@/components/ui/slider";
+import { useHydrated } from "@/hooks/useHydrated";
+import { AI_PROVIDERS, DEFAULT_AI_SETTINGS } from "@/lib/constants";
+import { clearPhoneticsCache } from "@/lib/db/phonetics-cache";
+import { usePWAStore } from "@/stores/pwa-store";
+import { useSettingsStore } from "@/stores/settings-store";
+import type { AIProvider, PhoneticsMode } from "@/types";
+
+export default function SettingsPage() {
+  const hydrated = useHydrated();
+  const ai = useSettingsStore((state) => state.ai);
+  const setAISettings = useSettingsStore((state) => state.setAISettings);
+  const ttsRate = useSettingsStore((state) => state.ttsRate);
+  const setTtsRate = useSettingsStore((state) => state.setTtsRate);
+  const ttsPitch = useSettingsStore((state) => state.ttsPitch);
+  const setTtsPitch = useSettingsStore((state) => state.setTtsPitch);
+  const phoneticsMode = useSettingsStore((state) => state.phoneticsMode);
+  const setPhoneticsMode = useSettingsStore((state) => state.setPhoneticsMode);
+  const resetSettings = useSettingsStore((state) => state.resetSettings);
+
+  const canInstall = usePWAStore((state) => state.canInstall);
+  const isInstalled = usePWAStore((state) => state.isInstalled);
+  const promptInstall = usePWAStore((state) => state.promptInstall);
+
+  const [showKey, setShowKey] = useState(false);
+
+  if (!hydrated) {
+    return (
+      <div className="mx-auto w-full max-w-3xl p-4 sm:p-6">
+        <p className="text-sm text-muted-foreground">Loading settings…</p>
+      </div>
+    );
+  }
+
+  const preset =
+    AI_PROVIDERS.find((provider) => provider.id === ai.provider) ??
+    AI_PROVIDERS[0];
+
+  function handleProviderChange(id: AIProvider) {
+    const next = AI_PROVIDERS.find((provider) => provider.id === id);
+    if (!next) return;
+    setAISettings({
+      provider: next.id,
+      baseUrl: next.baseUrl || ai.baseUrl,
+      model: next.models[0] ?? ai.model,
+    });
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-3xl p-4 sm:p-6">
+      <PageHeader
+        icon={Settings}
+        title="Settings"
+        description="Configure the AI provider, speech and phonetics. Everything is stored only in this browser."
+      />
+
+      <div className="flex flex-col gap-4">
+        {/* AI provider */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">AI provider</CardTitle>
+            <CardDescription>
+              Used for AI chat, reading comprehension quizzes and generated
+              grammar exercises. Any OpenAI-compatible endpoint works.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4">
+            <div className="grid gap-2">
+              <Label htmlFor="ai-provider">Provider</Label>
+              <Select
+                value={ai.provider}
+                onValueChange={(value) =>
+                  handleProviderChange(value as AIProvider)
+                }
+              >
+                <SelectTrigger id="ai-provider">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {AI_PROVIDERS.map((provider) => (
+                    <SelectItem key={provider.id} value={provider.id}>
+                      {provider.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                {preset.description}
+              </p>
+            </div>
+
+            <div className="grid gap-2">
+              <Label htmlFor="ai-base-url">Base URL</Label>
+              <Input
+                id="ai-base-url"
+                value={ai.baseUrl}
+                onChange={(event) =>
+                  setAISettings({ baseUrl: event.target.value })
+                }
+                placeholder="https://openrouter.ai/api/v1"
+              />
+            </div>
+
+            <div className="grid gap-2">
+              <Label htmlFor="ai-api-key">API key</Label>
+              <div className="flex gap-2">
+                <Input
+                  id="ai-api-key"
+                  type={showKey ? "text" : "password"}
+                  value={ai.apiKey}
+                  onChange={(event) =>
+                    setAISettings({ apiKey: event.target.value })
+                  }
+                  placeholder={
+                    preset.requiresApiKey
+                      ? "sk-…"
+                      : "Not needed for local servers"
+                  }
+                  autoComplete="off"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  aria-label={showKey ? "Hide API key" : "Show API key"}
+                  onClick={() => setShowKey((visible) => !visible)}
+                >
+                  {showKey ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                The key is kept in localStorage on this device and is sent only
+                to the endpoint above.
+              </p>
+            </div>
+
+            <div className="grid gap-2">
+              <Label htmlFor="ai-model">Model</Label>
+              <Input
+                id="ai-model"
+                value={ai.model}
+                onChange={(event) =>
+                  setAISettings({ model: event.target.value })
+                }
+                placeholder="openai/gpt-4o-mini"
+              />
+              {preset.models.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {preset.models.map((model) => (
+                    <Button
+                      key={model}
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-xs"
+                      onClick={() => setAISettings({ model })}
+                    >
+                      {model}
+                    </Button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="grid gap-2">
+              <div className="flex items-center justify-between">
+                <Label htmlFor="ai-temperature">Temperature</Label>
+                <span className="text-sm tabular-nums text-muted-foreground">
+                  {ai.temperature.toFixed(2)}
+                </span>
+              </div>
+              <Slider
+                value={[ai.temperature]}
+                min={0}
+                max={1.5}
+                step={0.05}
+                onValueChange={(values) =>
+                  setAISettings({ temperature: values[0] ?? 0.7 })
+                }
+                aria-label="Temperature"
+              />
+            </div>
+          </CardContent>
+          <CardFooter className="gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setAISettings({ ...DEFAULT_AI_SETTINGS });
+                toast.success("AI settings reset");
+              }}
+            >
+              Reset to defaults
+            </Button>
+            <span className="text-xs text-muted-foreground">
+              Changes are saved automatically.
+            </span>
+          </CardFooter>
+        </Card>
+
+        {/* Speech */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Speech</CardTitle>
+            <CardDescription>
+              Default playback settings for the reader. The voice itself is
+              chosen per language in the reader toolbar.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-5">
+            <div className="grid gap-2">
+              <div className="flex items-center justify-between">
+                <Label htmlFor="tts-rate">Speech rate</Label>
+                <span className="text-sm tabular-nums text-muted-foreground">
+                  {ttsRate.toFixed(2)}×
+                </span>
+              </div>
+              <Slider
+                value={[ttsRate]}
+                min={0.5}
+                max={1.75}
+                step={0.05}
+                onValueChange={(values) => setTtsRate(values[0] ?? 1)}
+                aria-label="Speech rate"
+              />
+            </div>
+            <div className="grid gap-2">
+              <div className="flex items-center justify-between">
+                <Label htmlFor="tts-pitch">Pitch</Label>
+                <span className="text-sm tabular-nums text-muted-foreground">
+                  {ttsPitch.toFixed(2)}
+                </span>
+              </div>
+              <Slider
+                value={[ttsPitch]}
+                min={0}
+                max={2}
+                step={0.05}
+                onValueChange={(values) => setTtsPitch(values[0] ?? 1)}
+                aria-label="Speech pitch"
+              />
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Phonetics */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Phonetics</CardTitle>
+            <CardDescription>
+              How pronunciation aids are shown in the reader: off, inline
+              phonetic text after each word, or ruby annotations above the
+              text (pinyin, furigana, romanization).
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Select
+              value={phoneticsMode}
+              onValueChange={(value) =>
+                setPhoneticsMode(value as PhoneticsMode)
+              }
+            >
+              <SelectTrigger className="w-[220px]" aria-label="Phonetics mode">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="off">Off</SelectItem>
+                <SelectItem value="inline">Inline phonetic text</SelectItem>
+                <SelectItem value="ruby">Ruby text</SelectItem>
+              </SelectContent>
+            </Select>
+          </CardContent>
+        </Card>
+
+        {/* Data & PWA */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">App &amp; data</CardTitle>
+            <CardDescription>
+              Langaroo works offline. Articles, vocabulary, references,
+              conversations and progress live in this browser&apos;s IndexedDB.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-wrap items-center gap-3">
+            {isInstalled ? (
+              <Badge>
+                <BadgeCheck className="mr-1 h-3.5 w-3.5" /> Installed as app
+              </Badge>
+            ) : canInstall ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={async () => {
+                  const outcome = await promptInstall();
+                  if (outcome === "accepted") toast.success("Langaroo installed");
+                }}
+              >
+                <Download className="h-4 w-4" /> Install app
+              </Button>
+            ) : (
+              <span className="text-xs text-muted-foreground">
+                Install option appears when your browser offers it (Chrome /
+                Edge, over HTTPS).
+              </span>
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={async () => {
+                await clearPhoneticsCache();
+                toast.success("Phonetics cache cleared");
+              }}
+            >
+              Clear phonetics cache
+            </Button>
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button variant="outline" size="sm">
+                  <RotateCcw className="h-4 w-4" /> Reset settings
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Reset all settings?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    This resets the language, speech, phonetics and AI
+                    configuration. Your articles, words and notes are kept.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                  <AlertDialogAction
+                    onClick={() => {
+                      resetSettings();
+                      toast.success("Settings reset");
+                    }}
+                  >
+                    Reset
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}

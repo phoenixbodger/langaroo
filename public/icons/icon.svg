@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Langaroo">
+  <rect width="512" height="512" rx="112" fill="#09090b"/>
+  <path d="M168 128h48v208h128v48H168z" fill="#fafafa"/>
+  <circle cx="352" cy="160" r="36" fill="#f59e0b"/>
+  <path d="M136 384c0-10 8-18 18-18h34v18z" fill="#fafafa" opacity="0.6"/>
+</svg>
