@@ -2,13 +2,17 @@
 
 import { forwardRef, memo } from "react";
 import { Play } from "lucide-react";
-import type { PhoneticRun } from "@/types";
+import type { LanguageCode, PhoneticRun } from "@/types";
 import { cn } from "@/lib/utils";
+import { WordHoverTranslation } from "./WordHoverTranslation";
 
 export type PhoneticsDisplayMode = "off" | "inline" | "ruby";
 
 interface SentenceViewProps {
   sentence: string;
+  language: LanguageCode;
+  /** Translation shown under the sentence (manual or AI) */
+  translation?: string;
   runs: PhoneticRun[];
   mode: PhoneticsDisplayMode;
   isSpeaking: boolean;
@@ -50,7 +54,17 @@ function renderRun(run: PhoneticRun, mode: PhoneticsDisplayMode) {
  */
 export const SentenceView = memo(
   forwardRef<HTMLParagraphElement, SentenceViewProps>(function SentenceView(
-    { runs, mode, isSpeaking, activeRange, sentenceIndex, onPlayFrom, onWordClick },
+    {
+      language,
+      runs,
+      translation,
+      mode,
+      isSpeaking,
+      activeRange,
+      sentenceIndex,
+      onPlayFrom,
+      onWordClick,
+    },
     ref
   ) {
     let offset = 0;
@@ -86,17 +100,18 @@ export const SentenceView = memo(
             return (
               <span
                 key={index}
-                className={cn(active && "word-speaking")}
+                className={cn(run.isWord && "reader-word", active && "word-speaking")}
               >
                 {onWordClick && run.isWord ? (
-                  <button
-                    type="button"
-                    onClick={() => onWordClick(run)}
-                    title="Save to vocabulary"
-                    className="cursor-pointer rounded-sm decoration-dotted underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                  >
-                    {renderRun(run, mode)}
-                  </button>
+                  <WordHoverTranslation word={run.text} language={language}>
+                    <button
+                      type="button"
+                      onClick={() => onWordClick(run)}
+                      className="cursor-pointer rounded-sm decoration-dotted underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    >
+                      {renderRun(run, mode)}
+                    </button>
+                  </WordHoverTranslation>
                 ) : (
                   renderRun(run, mode)
                 )}
@@ -104,6 +119,14 @@ export const SentenceView = memo(
             );
           })}
         </span>
+        {translation && (
+          <span
+            dir="auto"
+            className="mt-1 block text-base font-normal leading-snug text-muted-foreground"
+          >
+            {translation}
+          </span>
+        )}
       </p>
     );
   })

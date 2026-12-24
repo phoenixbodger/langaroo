@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { markdownToPlainText, segmentWords, splitSentences } from "./text";
+import {
+  markdownToPlainText,
+  segmentWords,
+  segmentWithIntl,
+  splitSentences,
+} from "./text";
 
 describe("markdownToPlainText", () => {
   it("strips markdown syntax while keeping the text", () => {
@@ -52,5 +57,18 @@ describe("segmentWords", () => {
     expect(tokens.some((token) => token.isWord && token.text === "Hola")).toBe(
       true
     );
+  });
+});
+
+describe("segmentWithIntl", () => {
+  it("segments Chinese into words with Intl.Segmenter", () => {
+    const tokens = segmentWithIntl("语言是文化的钥匙。", "zh");
+    expect(tokens?.map((token) => token.text).join("")).toBe("语言是文化的钥匙。");
+    expect(
+      tokens?.some((token) => token.isWord && token.text === "语言")
+    ).toBe(true);
+    expect(
+      tokens?.some((token) => token.isWord && token.text === "钥匙")
+    ).toBe(true);
   });
 });

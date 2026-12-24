@@ -6,6 +6,7 @@ import type {
   LessonProgress,
   PhoneticCacheEntry,
   Reference,
+  TranslationCacheEntry,
   VocabularyList,
   VocabularyWord,
 } from "@/types";
@@ -23,6 +24,7 @@ export class LangarooDB extends Dexie {
   chatSessions!: Table<ChatSession, string>;
   comprehensionQuizzes!: Table<ComprehensionQuiz, string>;
   phoneticCache!: Table<PhoneticCacheEntry, string>;
+  translationCache!: Table<TranslationCacheEntry, string>;
 
   constructor() {
     super("langaroo");
@@ -35,6 +37,9 @@ export class LangarooDB extends Dexie {
       chatSessions: "id, language, updatedAt",
       comprehensionQuizzes: "id, articleId, language, createdAt",
       phoneticCache: "key, createdAt",
+    });
+    this.version(2).stores({
+      translationCache: "key, createdAt",
     });
   }
 }

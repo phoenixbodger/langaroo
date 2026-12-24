@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -33,6 +33,7 @@ interface AddWordDialogProps {
   language: LanguageCode;
   initialTerm: string;
   initialPhonetic?: string;
+  initialDefinition?: string;
   initialExample?: string;
   /** Lists for this language */
   lists: VocabularyList[];
@@ -46,6 +47,7 @@ export function AddWordDialog({
   language,
   initialTerm,
   initialPhonetic,
+  initialDefinition,
   initialExample,
   lists,
   onSubmit,
@@ -54,6 +56,7 @@ export function AddWordDialog({
   const [term, setTerm] = useState(initialTerm);
   const [phonetics, setPhonetics] = useState(initialPhonetic ?? "");
   const [definition, setDefinition] = useState("");
+  const [definitionTouched, setDefinitionTouched] = useState(false);
   const [example, setExample] = useState(initialExample ?? "");
   const [listId, setListId] = useState<string>("");
   const [newListName, setNewListName] = useState("");
@@ -61,18 +64,28 @@ export function AddWordDialog({
   const [saving, setSaving] = useState(false);
 
   const languageDef = getLanguage(language);
+  const initialDefinitionRef = useRef(initialDefinition);
+  initialDefinitionRef.current = initialDefinition;
 
   useEffect(() => {
     if (!open) return;
     setTerm(initialTerm);
     setPhonetics(initialPhonetic ?? "");
-    setDefinition("");
+    setDefinition(initialDefinitionRef.current ?? "");
+    setDefinitionTouched(false);
     setExample(initialExample ?? "");
     setListId(lists[0]?.id ?? "");
     setNewListName("");
     setError(null);
     setSaving(false);
   }, [open, initialTerm, initialPhonetic, initialExample, lists]);
+
+  // The word translation can arrive after the dialog opens; fill the
+  // definition unless the user has already started editing it.
+  useEffect(() => {
+    if (!open || definitionTouched || !initialDefinition) return;
+    setDefinition(initialDefinition);
+  }, [open, initialDefinition, definitionTouched]);
 
   async function handleSubmit() {
     if (!term.trim()) {
@@ -135,7 +148,10 @@ export function AddWordDialog({
             <Textarea
               id="save-definition"
               value={definition}
-              onChange={(event) => setDefinition(event.target.value)}
+              onChange={(event) => {
+                setDefinition(event.target.value);
+                setDefinitionTouched(true);
+              }}
               rows={2}
               placeholder="What does it mean?"
               autoFocus

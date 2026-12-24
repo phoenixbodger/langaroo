@@ -23,7 +23,7 @@ export interface PhoneticsResult {
 
 /** Cached phonetics for an article's content */
 export interface PhoneticCacheEntry {
-  /** `${language}:${simpleHash(content)}` */
+  /** `${language}:v${version}:${simpleHash(content)}` */
   key: string;
   runs: PhoneticRun[];
   createdAt: number;

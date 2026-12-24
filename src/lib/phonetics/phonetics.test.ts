@@ -64,11 +64,31 @@ describe("phonetics providers", () => {
     }
   });
 
-  it("produces per-character pinyin for Chinese", async () => {
-    const result = await convertToPhonetics("zh", "语言");
-    expect(result.granularity).toBe("character");
-    expect(result.runs.find((run) => run.text === "语")?.phonetic).toBe("yǔ");
-    expect(result.runs.find((run) => run.text === "言")?.phonetic).toBe("yán");
+  it("segments Chinese into words with pinyin per word", async () => {
+    const result = await convertToPhonetics("zh", "语言是文化的钥匙。");
+    expect(result.granularity).toBe("word");
+    expect(result.runs.map((run) => run.text)).toEqual([
+      "语言",
+      "是",
+      "文化",
+      "的",
+      "钥匙",
+      "。",
+    ]);
+    expect(result.runs.find((run) => run.text === "语言")?.phonetic).toBe(
+      "yǔ yán"
+    );
+    expect(result.runs.find((run) => run.text === "钥匙")?.phonetic).toBe(
+      "yào shi"
+    );
+    expect(result.runs.find((run) => run.text === "。")?.isWord).toBe(false);
+  });
+
+  it("keeps non-Chinese words in Chinese text without pinyin", async () => {
+    const result = await convertToPhonetics("zh", "iPhone");
+    expect(result.runs.map((run) => run.text).join("")).toBe("iPhone");
+    expect(result.runs[0]?.isWord).toBe(true);
+    expect(result.runs[0]?.phonetic).toBe("");
   });
 
   it("produces per-syllable romanization for Korean", async () => {

@@ -8,11 +8,17 @@ import type {
   AppSettings,
   LanguageCode,
   PhoneticsMode,
+  TranslationEngine,
+  TranslationSourceLanguage,
 } from "@/types";
 
 interface SettingsState extends AppSettings {
   setActiveLanguage: (language: LanguageCode) => void;
   setPhoneticsMode: (mode: PhoneticsMode) => void;
+  setShowTranslation: (show: boolean) => void;
+  setTranslationSource: (source: TranslationSourceLanguage) => void;
+  setTranslationTarget: (target: string) => void;
+  setTranslationEngine: (engine: TranslationEngine) => void;
   setTtsRate: (rate: number) => void;
   setTtsPitch: (pitch: number) => void;
   setVoiceForLanguage: (
@@ -33,6 +39,10 @@ export const useSettingsStore = create<SettingsState>()(
       ...DEFAULT_SETTINGS,
       setActiveLanguage: (activeLanguage) => set({ activeLanguage }),
       setPhoneticsMode: (phoneticsMode) => set({ phoneticsMode }),
+      setShowTranslation: (showTranslation) => set({ showTranslation }),
+      setTranslationSource: (translationSource) => set({ translationSource }),
+      setTranslationTarget: (translationTarget) => set({ translationTarget }),
+      setTranslationEngine: (translationEngine) => set({ translationEngine }),
       setTtsRate: (ttsRate) => set({ ttsRate }),
       setTtsPitch: (ttsPitch) => set({ ttsPitch }),
       setVoiceForLanguage: (language, voiceURI) =>

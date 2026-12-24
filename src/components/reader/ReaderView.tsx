@@ -7,10 +7,16 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useSentencePhonetics } from "@/hooks/useSentencePhonetics";
+import { useSentenceTranslation } from "@/hooks/useSentenceTranslation";
 import { useTTS } from "@/hooks/useTTS";
 import { useHydrated } from "@/hooks/useHydrated";
 import { useVoices, voicesForLanguage } from "@/hooks/useVoices";
-import { getLanguage } from "@/lib/constants";
+import {
+  DEFAULT_TRANSLATION_SOURCE,
+  DEFAULT_TRANSLATION_TARGET,
+  getLanguage,
+  SAMPLE_ARTICLE_ID,
+} from "@/lib/constants";
 import { createWord } from "@/lib/db/vocabulary";
 import { createVocabularyList, listVocabularyLists } from "@/lib/db/vocabulary";
 import { buildIdentityRuns } from "@/lib/phonetics";
@@ -35,6 +41,25 @@ export function ReaderView({ article }: { article: Article }) {
   const ttsRate = useSettingsStore((state) => state.ttsRate);
   const setTtsRate = useSettingsStore((state) => state.setTtsRate);
   const ttsPitch = useSettingsStore((state) => state.ttsPitch);
+  const showTranslation = useSettingsStore((state) => state.showTranslation);
+  const setShowTranslation = useSettingsStore(
+    (state) => state.setShowTranslation
+  );
+  const translationTarget = useSettingsStore(
+    (state) => state.translationTarget ?? DEFAULT_TRANSLATION_TARGET
+  );
+  const setTranslationTarget = useSettingsStore(
+    (state) => state.setTranslationTarget
+  );
+  const translationSource = useSettingsStore(
+    (state) => state.translationSource ?? DEFAULT_TRANSLATION_SOURCE
+  );
+  const setTranslationSource = useSettingsStore(
+    (state) => state.setTranslationSource
+  );
+  const translationEngineChoice = useSettingsStore(
+    (state) => state.translationEngine ?? "auto"
+  );
   const voiceURI = useSettingsStore(
     (state) => state.ttsVoiceByLang[article.language]
   );
@@ -89,6 +114,51 @@ export function ReaderView({ article }: { article: Article }) {
   // Guard: use persisted preferences only after hydration
   const mode = hydrated ? phoneticsMode : "off";
 
+  // Translation: the manual translation on the article takes precedence over
+  // AI translation. The manual text is shown sentence by sentence when it
+  // splits into the same number of sentences as the article; otherwise it is
+  // shown as a single block below the toolbar.
+  const translationVisible = hydrated && showTranslation;
+  const manualTranslation = article.translation?.trim() ?? "";
+  const manualSentences = useMemo(
+    () => (manualTranslation ? splitSentences(manualTranslation) : []),
+    [manualTranslation]
+  );
+  const manualAligned =
+    manualTranslation.length > 0 &&
+    manualSentences.length === sentences.length;
+  const translationRequested =
+    translationVisible && manualTranslation.length === 0;
+  const sourceLanguage =
+    translationSource === "auto" ? article.language : translationSource;
+
+  const {
+    translations: aiTranslations,
+    loading: translationLoading,
+    error: translationError,
+    retry: retryTranslation,
+    engine: translationEngineUsed,
+    downloadProgress: translationDownloadProgress,
+    noEngine,
+  } = useSentenceTranslation({
+    sentences,
+    language: sourceLanguage,
+    target: translationTarget,
+    enabled: translationRequested,
+  });
+
+  const noTranslationEngine = translationRequested && noEngine;
+
+  function translationFor(index: number): string | undefined {
+    if (!translationVisible) return undefined;
+    if (manualTranslation) {
+      return manualAligned ? manualSentences[index] : undefined;
+    }
+    return aiTranslations?.[index];
+  }
+
+  const canEditArticle = article.id !== SAMPLE_ARTICLE_ID;
+
   // Click-a-word vocabulary saving
   const [vocabLists, setVocabLists] = useState<VocabularyList[]>([]);
   const [pendingWord, setPendingWord] = useState<{
@@ -96,6 +166,18 @@ export function ReaderView({ article }: { article: Article }) {
     phonetic: string;
     sentence: string;
   } | null>(null);
+
+  const pendingWordSentences = useMemo(
+    () => (pendingWord ? [pendingWord.term] : []),
+    [pendingWord]
+  );
+  const { translations: pendingWordTranslations } = useSentenceTranslation({
+    sentences: pendingWordSentences,
+    language: sourceLanguage,
+    target: translationTarget,
+    enabled: pendingWord !== null,
+  });
+  const pendingDefinition = pendingWordTranslations?.[0];
 
   useEffect(() => {
     let cancelled = false;
@@ -180,6 +262,13 @@ export function ReaderView({ article }: { article: Article }) {
         onNext={handleNext}
         phoneticsMode={mode}
         onPhoneticsModeChange={setPhoneticsMode}
+        translationEnabled={translationVisible}
+        onTranslationChange={setShowTranslation}
+        translationSourceLanguage={translationSource}
+        onTranslationSourceChange={setTranslationSource}
+        translationTarget={translationTarget}
+        onTranslationTargetChange={setTranslationTarget}
+        translationLoading={translationLoading}
       />
 
       {!tts.supported && hydrated && (
@@ -187,6 +276,97 @@ export function ReaderView({ article }: { article: Article }) {
           Speech synthesis is not available in this browser. You can still
           read the text with phonetics below.
         </p>
+      )}
+
+      {translationVisible && translationError && (
+        <p
+          role="alert"
+          className="mt-3 flex flex-wrap items-center gap-2 rounded-md border border-destructive/50 p-3 text-sm text-destructive"
+        >
+          {translationError}
+          <Button variant="outline" size="sm" onClick={retryTranslation}>
+            Retry
+          </Button>
+        </p>
+      )}
+
+      {translationVisible &&
+        translationLoading &&
+        translationDownloadProgress === null && (
+          <p className="mt-3 text-sm text-muted-foreground">Translating…</p>
+        )}
+
+      {translationVisible &&
+        translationLoading &&
+        translationDownloadProgress !== null && (
+          <p className="mt-3 text-sm text-muted-foreground">
+            Downloading offline translation model…{" "}
+            {Math.round(translationDownloadProgress * 100)}%
+          </p>
+        )}
+
+      {translationVisible &&
+        !manualTranslation &&
+        !translationLoading &&
+        translationEngineUsed && (
+          <p className="mt-2 text-xs text-muted-foreground">
+            {translationEngineUsed === "on-device"
+              ? "On-device translation"
+              : "AI translation"}
+          </p>
+        )}
+
+      {noTranslationEngine && (
+        <p className="mt-3 rounded-md border border-dashed p-3 text-sm text-muted-foreground">
+          {translationEngineChoice === "on-device"
+            ? "On-device translation is not supported in this browser."
+            : translationEngineChoice === "auto"
+              ? "AI translation is not configured and on-device translation is not available in this browser."
+              : "AI translation is not configured."}{" "}
+          <Link href="/settings" className="underline">
+            Open Settings
+          </Link>{" "}
+          {translationEngineChoice === "on-device"
+            ? "to choose another engine or add an AI provider"
+            : "to add an AI provider"}
+          {canEditArticle ? (
+            <>
+              {" "}
+              or{" "}
+              <Link href={`/articles?edit=${article.id}`} className="underline">
+                edit this article
+              </Link>{" "}
+              to add a manual translation.
+            </>
+          ) : (
+            "."
+          )}
+        </p>
+      )}
+
+      {translationVisible && manualTranslation && (
+        <p className="mt-3 text-sm text-muted-foreground">
+          Showing the manual translation.
+          {canEditArticle && (
+            <>
+              {" "}
+              <Link href={`/articles?edit=${article.id}`} className="underline">
+                Edit translation
+              </Link>
+            </>
+          )}
+        </p>
+      )}
+
+      {translationVisible && manualTranslation && !manualAligned && (
+        <div className="mt-6 rounded-lg border bg-muted/40 p-4">
+          <p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            Translation
+          </p>
+          <p dir="auto" className="whitespace-pre-wrap text-sm leading-relaxed">
+            {manualTranslation}
+          </p>
+        </div>
       )}
 
       <div
@@ -207,6 +387,8 @@ export function ReaderView({ article }: { article: Article }) {
                 sentenceRefs.current[index] = element;
               }}
               sentence={sentence}
+              language={sourceLanguage}
+              translation={translationFor(index)}
               runs={runsPerSentence[index] ?? fallbackRuns[index] ?? []}
               mode={mode}
               isSpeaking={
@@ -229,6 +411,7 @@ export function ReaderView({ article }: { article: Article }) {
         language={article.language}
         initialTerm={pendingWord?.term ?? ""}
         initialPhonetic={pendingWord?.phonetic}
+        initialDefinition={pendingDefinition}
         initialExample={pendingWord?.sentence}
         lists={vocabLists}
         onSubmit={handleSaveWord}

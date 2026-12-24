@@ -44,16 +44,31 @@ import {
 } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { useHydrated } from "@/hooks/useHydrated";
-import { AI_PROVIDERS, DEFAULT_AI_SETTINGS } from "@/lib/constants";
+import {
+  AI_PROVIDERS,
+  DEFAULT_AI_SETTINGS,
+  DEFAULT_TRANSLATION_SOURCE,
+  DEFAULT_TRANSLATION_TARGET,
+  TRANSLATION_ENGINES,
+  TRANSLATION_SOURCES,
+  TRANSLATION_TARGETS,
+} from "@/lib/constants";
 import {
   downloadBackup,
   exportBackup,
   importBackup,
 } from "@/lib/db/backup";
 import { clearPhoneticsCache } from "@/lib/db/phonetics-cache";
+import { clearTranslationCache } from "@/lib/db/translation-cache";
+import { isOnDeviceTranslatorSupported } from "@/lib/translation/on-device";
 import { usePWAStore } from "@/stores/pwa-store";
 import { useSettingsStore } from "@/stores/settings-store";
-import type { AIProvider, PhoneticsMode } from "@/types";
+import type {
+  AIProvider,
+  PhoneticsMode,
+  TranslationEngine,
+  TranslationSourceLanguage,
+} from "@/types";
 
 export default function SettingsPage() {
   const hydrated = useHydrated();
@@ -65,6 +80,24 @@ export default function SettingsPage() {
   const setTtsPitch = useSettingsStore((state) => state.setTtsPitch);
   const phoneticsMode = useSettingsStore((state) => state.phoneticsMode);
   const setPhoneticsMode = useSettingsStore((state) => state.setPhoneticsMode);
+  const translationSource = useSettingsStore(
+    (state) => state.translationSource ?? DEFAULT_TRANSLATION_SOURCE
+  );
+  const setTranslationSource = useSettingsStore(
+    (state) => state.setTranslationSource
+  );
+  const translationTarget = useSettingsStore(
+    (state) => state.translationTarget ?? DEFAULT_TRANSLATION_TARGET
+  );
+  const setTranslationTarget = useSettingsStore(
+    (state) => state.setTranslationTarget
+  );
+  const translationEngine = useSettingsStore(
+    (state) => state.translationEngine ?? "auto"
+  );
+  const setTranslationEngine = useSettingsStore(
+    (state) => state.setTranslationEngine
+  );
   const resetSettings = useSettingsStore((state) => state.resetSettings);
 
   const canInstall = usePWAStore((state) => state.canInstall);
@@ -121,6 +154,7 @@ export default function SettingsPage() {
   const preset =
     AI_PROVIDERS.find((provider) => provider.id === ai.provider) ??
     AI_PROVIDERS[0];
+  const onDeviceSupported = isOnDeviceTranslatorSupported();
 
   function handleProviderChange(id: AIProvider) {
     const next = AI_PROVIDERS.find((provider) => provider.id === id);
@@ -146,8 +180,9 @@ export default function SettingsPage() {
           <CardHeader>
             <CardTitle className="text-base">AI provider</CardTitle>
             <CardDescription>
-              Used for AI chat, reading comprehension quizzes and generated
-              grammar exercises. Any OpenAI-compatible endpoint works.
+              Used for AI chat, reading comprehension quizzes, generated grammar
+              exercises and reader translations. Any OpenAI-compatible endpoint
+              works.
             </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4">
@@ -362,6 +397,100 @@ export default function SettingsPage() {
           </CardContent>
         </Card>
 
+        {/* Translation */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Translation</CardTitle>
+            <CardDescription>
+              The reader&apos;s translation and word-hover tooltips use this
+              language pair. The source defaults to the article language; the
+              target defaults to English. Auto uses the AI provider above when
+              it is reachable and falls back to the browser&apos;s on-device
+              translator. You can also add a manual translation when editing an
+              article.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4">
+            <div className="grid gap-2">
+              <Label htmlFor="translation-source">Source language</Label>
+              <Select
+                value={translationSource}
+                onValueChange={(value) =>
+                  setTranslationSource(value as TranslationSourceLanguage)
+                }
+              >
+                <SelectTrigger
+                  id="translation-source"
+                  className="w-[220px]"
+                  aria-label="Translation source language"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {TRANSLATION_SOURCES.map((source) => (
+                    <SelectItem key={source.id} value={source.id}>
+                      {source.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="grid gap-2">
+              <Label htmlFor="translation-target">Target language</Label>
+              <Select
+                value={translationTarget}
+                onValueChange={setTranslationTarget}
+              >
+                <SelectTrigger
+                  id="translation-target"
+                  className="w-[220px]"
+                  aria-label="Translation target language"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {TRANSLATION_TARGETS.map((target) => (
+                    <SelectItem key={target.code} value={target.code}>
+                      {target.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="grid gap-2">
+              <Label htmlFor="translation-engine">Translation engine</Label>
+              <Select
+                value={translationEngine}
+                onValueChange={(value) =>
+                  setTranslationEngine(value as TranslationEngine)
+                }
+              >
+                <SelectTrigger
+                  id="translation-engine"
+                  className="w-[220px]"
+                  aria-label="Translation engine"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {TRANSLATION_ENGINES.map((engine) => (
+                    <SelectItem key={engine.id} value={engine.id}>
+                      {engine.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                {onDeviceSupported
+                  ? "On-device translation is available in this browser. Its model is downloaded the first time you use a language pair while online, then it works offline."
+                  : "On-device translation is not supported in this browser (Chrome only). AI translation still works when the provider is reachable."}
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
         {/* Backup */}
         <Card>
           <CardHeader>
@@ -438,6 +567,16 @@ export default function SettingsPage() {
             >
               Clear phonetics cache
             </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={async () => {
+                await clearTranslationCache();
+                toast.success("Translation cache cleared");
+              }}
+            >
+              Clear translation cache
+            </Button>
             <AlertDialog>
               <AlertDialogTrigger asChild>
                 <Button variant="outline" size="sm">
@@ -448,8 +587,9 @@ export default function SettingsPage() {
                 <AlertDialogHeader>
                   <AlertDialogTitle>Reset all settings?</AlertDialogTitle>
                   <AlertDialogDescription>
-                    This resets the language, speech, phonetics and AI
-                    configuration. Your articles, words and notes are kept.
+                    This resets the language, speech, phonetics, translation
+                    engine and AI configuration. Your articles, words and notes
+                    are kept.
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>

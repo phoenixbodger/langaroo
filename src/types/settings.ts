@@ -1,4 +1,8 @@
 import type { LanguageCode } from "./language";
+import type {
+  TranslationEngine,
+  TranslationSourceLanguage,
+} from "./translation";
 
 export type PhoneticsMode = "off" | "inline" | "ruby";
 
@@ -27,5 +31,13 @@ export interface AppSettings {
   /** Preferred voice URI per language code */
   ttsVoiceByLang: Partial<Record<LanguageCode, string>>;
   phoneticsMode: PhoneticsMode;
+  /** Show sentence translations in the reader */
+  showTranslation: boolean;
+  /** Source language for reader translations; "auto" uses the article language */
+  translationSource: TranslationSourceLanguage;
+  /** Target language code for AI translations, e.g. "en" */
+  translationTarget: string;
+  /** AI provider, browser on-device translator, or automatic choice */
+  translationEngine: TranslationEngine;
   ai: AISettings;
 }

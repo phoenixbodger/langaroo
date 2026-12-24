@@ -116,6 +116,11 @@
   ruby-position: over;
 }
 
+/* Chinese has no word spaces: add a small gap so word boundaries are visible */
+.reader-text[lang="zh"] .reader-word {
+  margin-right: 0.12em;
+}
+
 .reader-text rt {
   font-size: 0.6em;
   color: hsl(var(--muted-foreground));

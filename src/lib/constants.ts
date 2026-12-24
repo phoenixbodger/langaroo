@@ -4,6 +4,9 @@ import type {
   AppSettings,
   LanguageCode,
   LanguageDef,
+  TranslationEngine,
+  TranslationSourceLanguage,
+  TranslationTarget,
 } from "@/types";
 
 export const LANGUAGES: LanguageDef[] = [
@@ -213,12 +216,46 @@ export const DEFAULT_AI_SETTINGS: AISettings = {
   temperature: 0.7,
 };
 
+export const DEFAULT_TRANSLATION_SOURCE: TranslationSourceLanguage = "auto";
+export const DEFAULT_TRANSLATION_TARGET = "en";
+
+/** Source languages for translation; "auto" follows the article language */
+export const TRANSLATION_SOURCES: {
+  id: TranslationSourceLanguage;
+  label: string;
+}[] = [
+  { id: DEFAULT_TRANSLATION_SOURCE, label: "Auto (article language)" },
+  ...LANGUAGES.map((language) => ({
+    id: language.code,
+    label: language.name,
+  })),
+];
+
+/** Languages the reader can translate into (English + every supported language) */
+export const TRANSLATION_TARGETS: TranslationTarget[] = [
+  { code: DEFAULT_TRANSLATION_TARGET, label: "English" },
+  ...LANGUAGES.map((language) => ({
+    code: language.code,
+    label: language.name,
+  })),
+];
+
+export const TRANSLATION_ENGINES: { id: TranslationEngine; label: string }[] = [
+  { id: "auto", label: "Auto (AI, then on-device)" },
+  { id: "ai", label: "AI provider only" },
+  { id: "on-device", label: "On-device (Chrome)" },
+];
+
 export const DEFAULT_SETTINGS: AppSettings = {
   activeLanguage: "es",
   ttsRate: 1,
   ttsPitch: 1,
   ttsVoiceByLang: {},
   phoneticsMode: "off",
+  showTranslation: false,
+  translationSource: DEFAULT_TRANSLATION_SOURCE,
+  translationTarget: DEFAULT_TRANSLATION_TARGET,
+  translationEngine: "auto",
   ai: DEFAULT_AI_SETTINGS,
 };
 

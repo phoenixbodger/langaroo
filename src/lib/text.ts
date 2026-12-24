@@ -79,31 +79,46 @@ export function splitSentences(text: string): string[] {
 }
 
 /**
+ * Word segmentation backed by Intl.Segmenter (ICU dictionary-based, needed for
+ * Chinese/Japanese/Thai). Returns null when the runtime has no word segmenter
+ * or segmentation fails, so callers can choose a character-level fallback
+ * instead of the regex one below.
+ */
+export function segmentWithIntl(
+  text: string,
+  locale = "en"
+): TextToken[] | null {
+  if (
+    typeof Intl === "undefined" ||
+    typeof Intl.Segmenter === "undefined"
+  ) {
+    return null;
+  }
+  try {
+    const segmenter = new Intl.Segmenter(locale, { granularity: "word" });
+    const tokens: TextToken[] = [];
+    for (const segment of segmenter.segment(text)) {
+      tokens.push({
+        text: segment.segment,
+        start: segment.index,
+        end: segment.index + segment.segment.length,
+        isWord: Boolean(segment.isWordLike),
+      });
+    }
+    return tokens.length > 0 ? tokens : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Segment text into word / non-word tokens using Intl.Segmenter when
  * available (handles CJK word segmentation and Unicode scripts), with a
  * regex fallback.
  */
 export function segmentWords(text: string, locale = "en"): TextToken[] {
-  if (
-    typeof Intl !== "undefined" &&
-    typeof Intl.Segmenter !== "undefined"
-  ) {
-    try {
-      const segmenter = new Intl.Segmenter(locale, { granularity: "word" });
-      const tokens: TextToken[] = [];
-      for (const segment of segmenter.segment(text)) {
-        tokens.push({
-          text: segment.segment,
-          start: segment.index,
-          end: segment.index + segment.segment.length,
-          isWord: Boolean(segment.isWordLike),
-        });
-      }
-      if (tokens.length > 0) return tokens;
-    } catch {
-      // fall through to regex segmentation
-    }
-  }
+  const intlTokens = segmentWithIntl(text, locale);
+  if (intlTokens) return intlTokens;
 
   const tokens: TextToken[] = [];
   const pattern = /[\p{L}\p{M}\p{N}]+(?:['’\-][\p{L}\p{M}\p{N}]+)*|\s+|[^\s]/gu;

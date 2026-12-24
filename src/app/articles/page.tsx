@@ -52,6 +52,17 @@ function ArticlesContent() {
     router.replace("/articles", { scroll: false });
   }, [openNew, router]);
 
+  // /articles?edit=<id> opens the edit dialog for that article
+  const editId = searchParams.get("edit");
+  useEffect(() => {
+    if (!editId || loading) return;
+    const target = articles.find((article) => article.id === editId);
+    if (!target) return;
+    setEditing(target);
+    setDialogOpen(true);
+    router.replace("/articles", { scroll: false });
+  }, [editId, loading, articles, router]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return articles.filter((article) => {

@@ -12,11 +12,18 @@ features call an OpenAI-compatible endpoint the user configures
 ## Features
 
 - **Articles** — add/edit/delete Markdown articles per language, with tags,
-  search and language filtering.
+  search and language filtering. An optional translation field can hold your
+  own translation of the article.
 - **Reader** — plays the article aloud with the Web Speech API, highlights the
   word being spoken, supports per-sentence playback, speed/voice selection,
-  and shows phonetics (inline or ruby) for all 12 languages. Click any word to
-  save it to a vocabulary list with its context sentence. A built-in sample
+  and shows phonetics (inline or ruby) for all 12 languages. A translation
+  toggle shows each sentence translated into a target language with AI
+  (cached locally per sentence), the browser's built-in on-device translator
+  (Chrome), or uses the article's manual translation. The source language
+  (defaults to the article language) and target language (defaults to English)
+  are selectable in the reader toolbar and Settings. Hovering a word shows its
+  translation in a tooltip; clicking a word opens the save dialog with the
+  definition, phonetics, and context sentence prefilled. A built-in sample
   sentence per language lets you try the reader without adding an article.
 - **Vocabulary** — lists, words with auto-suggested phonetics, flashcards and
   SM-2 spaced repetition study sessions.
@@ -42,7 +49,7 @@ Italian, Spanish, Portuguese.
 
 | Language | Phonetics | Library / method |
 | --- | --- | --- |
-| Chinese | Pinyin | `pinyin-pro` |
+| Chinese | Pinyin (per word) | `pinyin-pro` + `Intl.Segmenter` word segmentation |
 | Japanese | Furigana | `kuroshiro-analyzer-kuromoji` (dictionary served from `/dict`) |
 | Korean | Romanization | Unicode syllable decomposition + RR tables |
 | Arabic | Transliteration | character table |
@@ -144,11 +151,19 @@ scripts/generate-icons.mjs       Regenerates the PNG PWA icons (npm run generate
 
 - Phonetics for French, Italian, Spanish, Portuguese are rule-based
   approximations, not a full phonemizer; treat them as a learning aid.
+- Chinese is segmented into words with `Intl.Segmenter`, so pinyin,
+  highlighting and click-to-save work on words/phrases (e.g. 语言, 钥匙)
+  instead of single characters. Browsers without `Intl.Segmenter` fall back
+  to per-character pinyin.
 - Word highlighting relies on `SpeechSynthesis` boundary events (best in
   Chromium and Firefox); elsewhere sentence-level highlighting is used.
 - The Japanese furigana provider downloads the kuromoji dictionary (~few MB)
   the first time it is used; if loading fails the reader falls back to plain
   text.
 - AI features require network access to your configured endpoint; all other
-  features work offline.
+  features work offline. Reader translations are cached in IndexedDB, and a
+  manual translation saved on the article works without AI at all. Optional
+  on-device translation uses the browser's built-in `Translator` API (Chrome,
+  feature-detected): each language pair downloads its model once while online
+  and then works offline.
 - Data is per-browser. Clearing site data removes everything.

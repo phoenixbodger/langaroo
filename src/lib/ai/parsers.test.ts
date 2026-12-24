@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import { extractJson } from "./client";
 import {
   buildComprehensionMessages,
+  buildTranslationMessages,
   normalizeAnswer,
   parseGeneratedQuestions,
   parseGradingResults,
+  parseTranslationResponse,
 } from "./prompts";
 import { parseGeneratedExercises } from "./exercises";
 
@@ -81,5 +83,52 @@ describe("buildComprehensionMessages", () => {
     expect(messages[0].role).toBe("system");
     expect(messages[1].content).toContain("El texto del artículo.");
     expect(messages[1].content).toContain("5 questions");
+  });
+});
+
+describe("buildTranslationMessages", () => {
+  it("embeds the sentences and target language", () => {
+    const messages = buildTranslationMessages(
+      "es",
+      ["Hola mundo.", "¿Cómo estás?"],
+      "English"
+    );
+    expect(messages[0].role).toBe("system");
+    expect(messages[0].content).toContain("English");
+    expect(messages[0].content).toContain("JSON array");
+    expect(messages[1].content).toContain("Hola mundo.");
+    expect(messages[1].content).toContain("¿Cómo estás?");
+  });
+});
+
+describe("parseTranslationResponse", () => {
+  it("parses a JSON array of the expected length", () => {
+    expect(
+      parseTranslationResponse('["Hello world.", "How are you?"]', 2)
+    ).toEqual(["Hello world.", "How are you?"]);
+  });
+
+  it("accepts fenced JSON and trims whitespace", () => {
+    expect(parseTranslationResponse('```json\n["  Hola  "]\n```', 1)).toEqual([
+      "Hola",
+    ]);
+  });
+
+  it("falls back to line-based output", () => {
+    expect(parseTranslationResponse("1. Hola\n2. Adiós", 2)).toEqual([
+      "Hola",
+      "Adiós",
+    ]);
+  });
+
+  it("accepts a translations wrapper object", () => {
+    expect(
+      parseTranslationResponse('{"translations": ["Hola", "Adiós"]}', 2)
+    ).toEqual(["Hola", "Adiós"]);
+  });
+
+  it("returns null when the count does not match or there is no list", () => {
+    expect(parseTranslationResponse('["only one"]', 2)).toBeNull();
+    expect(parseTranslationResponse("nothing useful here", 2)).toBeNull();
   });
 });

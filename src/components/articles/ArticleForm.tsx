@@ -44,6 +44,7 @@ export function ArticleForm({
   const [title, setTitle] = useState("");
   const [language, setLanguage] = useState<LanguageCode>(defaultLanguage);
   const [content, setContent] = useState("");
+  const [translation, setTranslation] = useState("");
   const [tags, setTags] = useState("");
   const [sourceUrl, setSourceUrl] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -55,6 +56,7 @@ export function ArticleForm({
     setTitle(article?.title ?? "");
     setLanguage(article?.language ?? defaultLanguage);
     setContent(article?.content ?? "");
+    setTranslation(article?.translation ?? "");
     setTags(article?.tags.join(", ") ?? "");
     setSourceUrl(article?.sourceUrl ?? "");
     setError(null);
@@ -77,6 +79,7 @@ export function ArticleForm({
         title: title.trim(),
         language,
         content,
+        translation: translation.trim() || undefined,
         tags: parseTags(tags),
         sourceUrl: sourceUrl.trim() || undefined,
       });
@@ -184,6 +187,22 @@ export function ArticleForm({
                 </div>
               </TabsContent>
             </Tabs>
+          </div>
+
+          <div className="grid gap-2">
+            <Label htmlFor="article-translation">Translation (optional)</Label>
+            <Textarea
+              id="article-translation"
+              value={translation}
+              onChange={(event) => setTranslation(event.target.value)}
+              rows={6}
+              placeholder="Your own translation — shown in the Reader when translation is on."
+            />
+            <p className="text-xs text-muted-foreground">
+              Used instead of AI translation in the Reader. If it splits into
+              the same number of sentences as the article, each sentence is
+              shown under its original.
+            </p>
           </div>
 
           {error && (

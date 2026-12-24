@@ -1,7 +1,7 @@
 import type { LanguageCode, QuizQuestion } from "@/types";
 import { getLanguage } from "@/lib/constants";
 import { createId } from "@/lib/utils";
-import type { ChatCompletionMessage } from "./client";
+import { extractJson, type ChatCompletionMessage } from "./client";
 
 /** System prompt for the AI tutor chat */
 export function buildTutorMessages(
@@ -159,6 +159,67 @@ export function parseGradingResults(raw: string): GradingResult[] {
   } catch {
     return [];
   }
+}
+
+/**
+ * Prompt that asks the model to translate a batch of sentences.
+ * The response is expected to be a JSON array with one translation per
+ * sentence, in the same order as the input.
+ */
+export function buildTranslationMessages(
+  languageCode: LanguageCode,
+  sentences: string[],
+  targetLabel: string
+): ChatCompletionMessage[] {
+  const language = getLanguage(languageCode);
+  return [
+    {
+      role: "system",
+      content:
+        `You translate ${language.name} sentences into ${targetLabel} for a language learner. ` +
+        "Respond with ONLY a JSON array of translated strings — one per input sentence, " +
+        "in the same order and with the same length. " +
+        "Do not add explanations, numbering, or markdown fences.",
+    },
+    {
+      role: "user",
+      content: JSON.stringify(sentences),
+    },
+  ];
+}
+
+/**
+ * Parse the model's JSON array of translated sentences.
+ * Returns null when the response is not a usable list of the expected length.
+ */
+export function parseTranslationResponse(
+  raw: string,
+  expectedCount: number
+): string[] | null {
+  const parsed = extractJson<unknown>(raw);
+  const list = Array.isArray(parsed)
+    ? parsed
+    : parsed &&
+        typeof parsed === "object" &&
+        Array.isArray((parsed as { translations?: unknown }).translations)
+      ? (parsed as { translations: unknown[] }).translations
+      : null;
+
+  if (list) {
+    const translations = list
+      .filter((item): item is string => typeof item === "string")
+      .map((item) => item.trim());
+    if (translations.length === expectedCount) return translations;
+  }
+
+  // Fallback for plain line-by-line output, e.g. "1. Hola"
+  const lines = raw
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^\s*(?:[-*]|\d+[.)])\s*/, "").trim())
+    .filter(Boolean);
+  if (lines.length === expectedCount) return lines;
+
+  return null;
 }
 
 /** Case/whitespace/punctuation-insensitive comparison for answers */

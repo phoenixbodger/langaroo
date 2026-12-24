@@ -1,6 +1,8 @@
 "use client";
 
 import {
+  Languages,
+  Loader2,
   Pause,
   Play,
   SkipBack,
@@ -18,7 +20,8 @@ import {
 } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import type { TTSStatus } from "@/hooks/useTTS";
-import type { PhoneticsMode } from "@/types";
+import { TRANSLATION_SOURCES, TRANSLATION_TARGETS } from "@/lib/constants";
+import type { PhoneticsMode, TranslationSourceLanguage } from "@/types";
 
 const DEFAULT_VOICE = "__default__";
 
@@ -35,6 +38,13 @@ interface ReaderControlsProps {
   onNext: () => void;
   phoneticsMode: PhoneticsMode;
   onPhoneticsModeChange: (mode: PhoneticsMode) => void;
+  translationEnabled: boolean;
+  onTranslationChange: (enabled: boolean) => void;
+  translationSourceLanguage: TranslationSourceLanguage;
+  onTranslationSourceChange: (source: TranslationSourceLanguage) => void;
+  translationTarget: string;
+  onTranslationTargetChange: (target: string) => void;
+  translationLoading: boolean;
 }
 
 export function ReaderControls({
@@ -50,6 +60,13 @@ export function ReaderControls({
   onNext,
   phoneticsMode,
   onPhoneticsModeChange,
+  translationEnabled,
+  onTranslationChange,
+  translationSourceLanguage,
+  onTranslationSourceChange,
+  translationTarget,
+  onTranslationTargetChange,
+  translationLoading,
 }: ReaderControlsProps) {
   const playing = status === "speaking";
   const paused = status === "paused";
@@ -155,6 +172,67 @@ export function ReaderControls({
             <SelectItem value="ruby">Ruby text</SelectItem>
           </SelectContent>
         </Select>
+
+        <span className="mx-1 hidden h-6 w-px bg-border sm:block" aria-hidden />
+
+        {/* Translation */}
+        <Button
+          type="button"
+          size="icon"
+          variant={translationEnabled ? "secondary" : "ghost"}
+          onClick={() => onTranslationChange(!translationEnabled)}
+          aria-pressed={translationEnabled}
+          aria-label={translationEnabled ? "Hide translation" : "Show translation"}
+          title={translationEnabled ? "Hide translation" : "Show translation"}
+        >
+          {translationLoading ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <Languages className="h-4 w-4" />
+          )}
+        </Button>
+        <div className="flex items-center gap-1.5">
+          <span className="text-xs text-muted-foreground">From</span>
+          <Select
+            value={translationSourceLanguage}
+            onValueChange={(value) =>
+              onTranslationSourceChange(value as TranslationSourceLanguage)
+            }
+          >
+            <SelectTrigger
+              className="w-[150px]"
+              aria-label="Translation source language"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {TRANSLATION_SOURCES.map((source) => (
+                <SelectItem key={source.id} value={source.id}>
+                  {source.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <span className="text-xs text-muted-foreground">To</span>
+          <Select
+            value={translationTarget}
+            onValueChange={onTranslationTargetChange}
+          >
+            <SelectTrigger
+              className="w-[140px]"
+              aria-label="Translation target language"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {TRANSLATION_TARGETS.map((target) => (
+                <SelectItem key={target.code} value={target.code}>
+                  {target.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       </div>
 
       {paused && (
