@@ -6,6 +6,7 @@ import { ChevronLeft } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useChineseScript } from "@/hooks/useChineseScript";
 import { useSentencePhonetics } from "@/hooks/useSentencePhonetics";
 import { useSentenceTranslation } from "@/hooks/useSentenceTranslation";
 import { useTTS } from "@/hooks/useTTS";
@@ -67,9 +68,21 @@ export function ReaderView({ article }: { article: Article }) {
     (state) => state.setVoiceForLanguage
   );
 
-  const text = useMemo(
+  // Simplified/Traditional Chinese (no-op for other languages)
+  const {
+    script: chineseScript,
+    convert: convertScript,
+    setChineseScript,
+  } = useChineseScript(article.language);
+
+  const rawText = useMemo(
     () => markdownToPlainText(article.content),
     [article.content]
+  );
+  const text = useMemo(() => convertScript(rawText), [convertScript, rawText]);
+  const title = useMemo(
+    () => convertScript(article.title),
+    [convertScript, article.title]
   );
   const sentences = useMemo(() => splitSentences(text), [text]);
 
@@ -241,7 +254,7 @@ export function ReaderView({ article }: { article: Article }) {
         </Badge>
       </div>
 
-      <h1 className="text-2xl font-bold tracking-tight">{article.title}</h1>
+      <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
       <p className="mt-1 text-sm text-muted-foreground">
         {sentences.length} {sentences.length === 1 ? "sentence" : "sentences"}{" "}
         · phonetics: {language.phoneticsLabel}
@@ -269,6 +282,10 @@ export function ReaderView({ article }: { article: Article }) {
         translationTarget={translationTarget}
         onTranslationTargetChange={setTranslationTarget}
         translationLoading={translationLoading}
+        chineseScript={article.language === "zh" ? chineseScript : undefined}
+        onChineseScriptChange={
+          article.language === "zh" ? setChineseScript : undefined
+        }
       />
 
       {!tts.supported && hydrated && (
@@ -372,7 +389,13 @@ export function ReaderView({ article }: { article: Article }) {
       <div
         className="reader-text mt-6 flex flex-col gap-1 pb-24"
         dir={language.rtl ? "rtl" : "ltr"}
-        lang={language.code}
+        lang={
+          chineseScript === "traditional"
+            ? "zh-Hant"
+            : chineseScript === "simplified"
+              ? "zh-Hans"
+              : language.code
+        }
       >
         {sentences.map((sentence, index) => {
           const highlight = tts.highlight;

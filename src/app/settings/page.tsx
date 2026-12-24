@@ -46,6 +46,7 @@ import { Slider } from "@/components/ui/slider";
 import { useHydrated } from "@/hooks/useHydrated";
 import {
   AI_PROVIDERS,
+  CHINESE_SCRIPTS,
   DEFAULT_AI_SETTINGS,
   DEFAULT_TRANSLATION_SOURCE,
   DEFAULT_TRANSLATION_TARGET,
@@ -65,6 +66,7 @@ import { usePWAStore } from "@/stores/pwa-store";
 import { useSettingsStore } from "@/stores/settings-store";
 import type {
   AIProvider,
+  ChineseScript,
   PhoneticsMode,
   TranslationEngine,
   TranslationSourceLanguage,
@@ -80,6 +82,10 @@ export default function SettingsPage() {
   const setTtsPitch = useSettingsStore((state) => state.setTtsPitch);
   const phoneticsMode = useSettingsStore((state) => state.phoneticsMode);
   const setPhoneticsMode = useSettingsStore((state) => state.setPhoneticsMode);
+  const chineseScript = useSettingsStore(
+    (state) => state.chineseScript ?? "original"
+  );
+  const setChineseScript = useSettingsStore((state) => state.setChineseScript);
   const translationSource = useSettingsStore(
     (state) => state.translationSource ?? DEFAULT_TRANSLATION_SOURCE
   );
@@ -397,6 +403,38 @@ export default function SettingsPage() {
           </CardContent>
         </Card>
 
+        {/* Chinese script */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Chinese text</CardTitle>
+            <CardDescription>
+              Show Chinese articles and vocabulary in Simplified or Traditional
+              characters. Your saved text is never modified — this only changes
+              how it is displayed and read aloud in the reader and the
+              vocabulary views.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Select
+              value={chineseScript}
+              onValueChange={(value) =>
+                setChineseScript(value as ChineseScript)
+              }
+            >
+              <SelectTrigger className="w-[220px]" aria-label="Chinese script">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {CHINESE_SCRIPTS.map((option) => (
+                  <SelectItem key={option.id} value={option.id}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </CardContent>
+        </Card>
+
         {/* Translation */}
         <Card>
           <CardHeader>
@@ -587,9 +625,9 @@ export default function SettingsPage() {
                 <AlertDialogHeader>
                   <AlertDialogTitle>Reset all settings?</AlertDialogTitle>
                   <AlertDialogDescription>
-                    This resets the language, speech, phonetics, translation
-                    engine and AI configuration. Your articles, words and notes
-                    are kept.
+                    This resets the language, speech, phonetics, Chinese
+                    script, translation engine and AI configuration. Your
+                    articles, words and notes are kept.
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>

@@ -2,6 +2,7 @@ import type {
   AIProvider,
   AISettings,
   AppSettings,
+  ChineseScript,
   LanguageCode,
   LanguageDef,
   TranslationEngine,
@@ -240,6 +241,13 @@ export const TRANSLATION_TARGETS: TranslationTarget[] = [
   })),
 ];
 
+/** Chinese script choices for the reader and vocabulary views */
+export const CHINESE_SCRIPTS: { id: ChineseScript; label: string }[] = [
+  { id: "original", label: "Original" },
+  { id: "simplified", label: "Simplified (简体)" },
+  { id: "traditional", label: "Traditional (繁體)" },
+];
+
 export const TRANSLATION_ENGINES: { id: TranslationEngine; label: string }[] = [
   { id: "auto", label: "Auto (AI, then on-device)" },
   { id: "ai", label: "AI provider only" },
@@ -256,6 +264,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   translationSource: DEFAULT_TRANSLATION_SOURCE,
   translationTarget: DEFAULT_TRANSLATION_TARGET,
   translationEngine: "auto",
+  chineseScript: "original",
   ai: DEFAULT_AI_SETTINGS,
 };
 

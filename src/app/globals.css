@@ -117,7 +117,7 @@
 }
 
 /* Chinese has no word spaces: add a small gap so word boundaries are visible */
-.reader-text[lang="zh"] .reader-word {
+.reader-text[lang^="zh"] .reader-word {
   margin-right: 0.12em;
 }
 

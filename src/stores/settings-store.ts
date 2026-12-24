@@ -6,6 +6,7 @@ import { DEFAULT_AI_SETTINGS, DEFAULT_SETTINGS } from "@/lib/constants";
 import type {
   AISettings,
   AppSettings,
+  ChineseScript,
   LanguageCode,
   PhoneticsMode,
   TranslationEngine,
@@ -19,6 +20,7 @@ interface SettingsState extends AppSettings {
   setTranslationSource: (source: TranslationSourceLanguage) => void;
   setTranslationTarget: (target: string) => void;
   setTranslationEngine: (engine: TranslationEngine) => void;
+  setChineseScript: (script: ChineseScript) => void;
   setTtsRate: (rate: number) => void;
   setTtsPitch: (pitch: number) => void;
   setVoiceForLanguage: (
@@ -43,6 +45,7 @@ export const useSettingsStore = create<SettingsState>()(
       setTranslationSource: (translationSource) => set({ translationSource }),
       setTranslationTarget: (translationTarget) => set({ translationTarget }),
       setTranslationEngine: (translationEngine) => set({ translationEngine }),
+      setChineseScript: (chineseScript) => set({ chineseScript }),
       setTtsRate: (ttsRate) => set({ ttsRate }),
       setTtsPitch: (ttsPitch) => set({ ttsPitch }),
       setVoiceForLanguage: (language, voiceURI) =>

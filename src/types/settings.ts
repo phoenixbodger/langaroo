@@ -6,6 +6,12 @@ import type {
 
 export type PhoneticsMode = "off" | "inline" | "ruby";
 
+/**
+ * Which Chinese script to display article and vocabulary text in.
+ * "original" leaves the text exactly as written.
+ */
+export type ChineseScript = "original" | "simplified" | "traditional";
+
 export type AIProvider =
   | "openai"
   | "openrouter"
@@ -39,5 +45,7 @@ export interface AppSettings {
   translationTarget: string;
   /** AI provider, browser on-device translator, or automatic choice */
   translationEngine: TranslationEngine;
+  /** Script used when displaying Chinese (reader and vocabulary) */
+  chineseScript: ChineseScript;
   ai: AISettings;
 }

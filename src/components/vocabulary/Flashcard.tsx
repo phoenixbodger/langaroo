@@ -3,6 +3,7 @@
 import { Volume2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useChineseScript } from "@/hooks/useChineseScript";
 import { getLanguage } from "@/lib/constants";
 import { speakText } from "@/lib/tts/speak";
 import { cn } from "@/lib/utils";
@@ -17,6 +18,10 @@ interface FlashcardProps {
 /** 3D flip flashcard: front = word, back = meaning */
 export function Flashcard({ word, flipped, onFlip }: FlashcardProps) {
   const language = getLanguage(word.language);
+  // Display only: the stored word keeps the script it was saved in
+  const { convert } = useChineseScript(word.language);
+  const term = convert(word.term);
+  const example = word.example ? convert(word.example) : "";
 
   return (
     <div className="flip-card mx-auto h-72 w-full max-w-xl">
@@ -42,7 +47,7 @@ export function Flashcard({ word, flipped, onFlip }: FlashcardProps) {
             {language.name}
           </Badge>
           <p className="text-3xl font-semibold" dir="auto">
-            {word.term}
+            {term}
           </p>
           {word.phonetics && (
             <p className="text-muted-foreground">/{word.phonetics}/</p>
@@ -53,7 +58,7 @@ export function Flashcard({ word, flipped, onFlip }: FlashcardProps) {
             size="sm"
             onClick={(event) => {
               event.stopPropagation();
-              speakText(word.term, language.ttsLang);
+              speakText(term, language.ttsLang);
             }}
             aria-label="Listen"
           >
@@ -67,9 +72,9 @@ export function Flashcard({ word, flipped, onFlip }: FlashcardProps) {
         {/* Back */}
         <div className="flip-card-face flip-card-back absolute inset-0 flex flex-col items-center justify-center gap-3 overflow-y-auto rounded-xl border bg-card p-6 text-center shadow-sm">
           <p className="text-xl font-medium">{word.definition}</p>
-          {word.example && (
+          {example && (
             <div className="text-sm" dir="auto">
-              <p className="italic">{word.example}</p>
+              <p className="italic">{example}</p>
               {word.exampleTranslation && (
                 <p className="mt-1 text-muted-foreground">
                   {word.exampleTranslation}

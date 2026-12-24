@@ -3,8 +3,16 @@
 import { ArrowLeft, Plus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { getLanguage } from "@/lib/constants";
-import type { VocabularyList, VocabularyWord } from "@/types";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { useChineseScript } from "@/hooks/useChineseScript";
+import { CHINESE_SCRIPTS, getLanguage } from "@/lib/constants";
+import type { ChineseScript, VocabularyList, VocabularyWord } from "@/types";
 import { WordRow } from "./WordRow";
 
 interface ListDetailViewProps {
@@ -27,6 +35,7 @@ export function ListDetailView({
   onStudy,
 }: ListDetailViewProps) {
   const language = getLanguage(list.language);
+  const { script, setChineseScript } = useChineseScript(list.language);
   const now = Date.now();
   const dueCount = words.filter((word) => word.srs.due <= now).length;
 
@@ -57,7 +66,30 @@ export function ListDetailView({
             due for review
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {list.language === "zh" && (
+            <Select
+              value={script}
+              onValueChange={(value) =>
+                setChineseScript(value as ChineseScript)
+              }
+            >
+              <SelectTrigger
+                className="w-[160px]"
+                aria-label="Chinese script"
+                title="Chinese script"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {CHINESE_SCRIPTS.map((option) => (
+                  <SelectItem key={option.id} value={option.id}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
           <Button onClick={onAddWord}>
             <Plus className="h-4 w-4" /> Add word
           </Button>

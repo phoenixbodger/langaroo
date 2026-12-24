@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useChineseScript } from "@/hooks/useChineseScript";
 import { getLanguage } from "@/lib/constants";
 import { speakText } from "@/lib/tts/speak";
 import type { VocabularyWord } from "@/types";
@@ -26,6 +27,10 @@ interface WordRowProps {
 
 export function WordRow({ word, onEdit, onDelete }: WordRowProps) {
   const language = getLanguage(word.language);
+  // Display only: the stored word keeps the script it was saved in
+  const { convert } = useChineseScript(word.language);
+  const term = convert(word.term);
+  const example = word.example ? convert(word.example) : "";
   const due = word.srs.due <= Date.now();
 
   return (
@@ -33,7 +38,7 @@ export function WordRow({ word, onEdit, onDelete }: WordRowProps) {
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
           <span className="font-medium" dir="auto">
-            {word.term}
+            {term}
           </span>
           {word.phonetics && (
             <span className="text-sm text-muted-foreground">
@@ -45,9 +50,9 @@ export function WordRow({ word, onEdit, onDelete }: WordRowProps) {
         <p className="mt-0.5 text-sm text-muted-foreground">
           {word.definition}
         </p>
-        {word.example && (
+        {example && (
           <p className="mt-1 text-sm italic" dir="auto">
-            {word.example}
+            {example}
             {word.exampleTranslation && (
               <span className="ml-1 not-italic text-muted-foreground">
                 — {word.exampleTranslation}
@@ -70,15 +75,15 @@ export function WordRow({ word, onEdit, onDelete }: WordRowProps) {
         <Button
           variant="ghost"
           size="icon"
-          aria-label={`Listen to ${word.term}`}
-          onClick={() => speakText(word.term, language.ttsLang)}
+          aria-label={`Listen to ${term}`}
+          onClick={() => speakText(term, language.ttsLang)}
         >
           <Volume2 className="h-4 w-4" />
         </Button>
         <Button
           variant="ghost"
           size="icon"
-          aria-label={`Edit ${word.term}`}
+          aria-label={`Edit ${term}`}
           onClick={() => onEdit(word)}
         >
           <Pencil className="h-4 w-4" />
@@ -89,7 +94,7 @@ export function WordRow({ word, onEdit, onDelete }: WordRowProps) {
               variant="ghost"
               size="icon"
               className="text-destructive hover:text-destructive"
-              aria-label={`Delete ${word.term}`}
+              aria-label={`Delete ${term}`}
             >
               <Trash2 className="h-4 w-4" />
             </Button>
@@ -98,7 +103,7 @@ export function WordRow({ word, onEdit, onDelete }: WordRowProps) {
             <AlertDialogHeader>
               <AlertDialogTitle>Delete this word?</AlertDialogTitle>
               <AlertDialogDescription>
-                “{word.term}” will be removed from this list.
+                “{term}” will be removed from this list.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>

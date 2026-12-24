@@ -23,8 +23,11 @@ features call an OpenAI-compatible endpoint the user configures
   (defaults to the article language) and target language (defaults to English)
   are selectable in the reader toolbar and Settings. Hovering a word shows its
   translation in a tooltip; clicking a word opens the save dialog with the
-  definition, phonetics, and context sentence prefilled. A built-in sample
-  sentence per language lets you try the reader without adding an article.
+  definition, phonetics, and context sentence prefilled. Chinese can be shown
+  in Simplified or Traditional characters (or exactly as written); the same
+  setting applies to the vocabulary lists and flashcards, and never modifies
+  the saved text. A built-in sample sentence per language lets you try the
+  reader without adding an article.
 - **Vocabulary** — lists, words with auto-suggested phonetics, flashcards and
   SM-2 spaced repetition study sessions.
 - **References** — built-in pronunciation + grammar guides for every language
@@ -49,7 +52,7 @@ Italian, Spanish, Portuguese.
 
 | Language | Phonetics | Library / method |
 | --- | --- | --- |
-| Chinese | Pinyin (per word) | `pinyin-pro` + `Intl.Segmenter` word segmentation |
+| Chinese | Pinyin (per word) | `pinyin-pro` + `Intl.Segmenter` word segmentation; `opencc-js` for Simplified ↔ Traditional display |
 | Japanese | Furigana | `kuroshiro-analyzer-kuromoji` (dictionary served from `/dict`) |
 | Korean | Romanization | Unicode syllable decomposition + RR tables |
 | Arabic | Transliteration | character table |

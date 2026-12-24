@@ -20,8 +20,16 @@ import {
 } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import type { TTSStatus } from "@/hooks/useTTS";
-import { TRANSLATION_SOURCES, TRANSLATION_TARGETS } from "@/lib/constants";
-import type { PhoneticsMode, TranslationSourceLanguage } from "@/types";
+import {
+  CHINESE_SCRIPTS,
+  TRANSLATION_SOURCES,
+  TRANSLATION_TARGETS,
+} from "@/lib/constants";
+import type {
+  ChineseScript,
+  PhoneticsMode,
+  TranslationSourceLanguage,
+} from "@/types";
 
 const DEFAULT_VOICE = "__default__";
 
@@ -45,6 +53,9 @@ interface ReaderControlsProps {
   translationTarget: string;
   onTranslationTargetChange: (target: string) => void;
   translationLoading: boolean;
+  /** Only passed for Chinese articles; shows the script selector */
+  chineseScript?: ChineseScript;
+  onChineseScriptChange?: (script: ChineseScript) => void;
 }
 
 export function ReaderControls({
@@ -67,6 +78,8 @@ export function ReaderControls({
   translationTarget,
   onTranslationTargetChange,
   translationLoading,
+  chineseScript,
+  onChineseScriptChange,
 }: ReaderControlsProps) {
   const playing = status === "speaking";
   const paused = status === "paused";
@@ -172,6 +185,31 @@ export function ReaderControls({
             <SelectItem value="ruby">Ruby text</SelectItem>
           </SelectContent>
         </Select>
+
+        {/* Chinese script (Simplified / Traditional) */}
+        {chineseScript && onChineseScriptChange && (
+          <Select
+            value={chineseScript}
+            onValueChange={(value) =>
+              onChineseScriptChange(value as ChineseScript)
+            }
+          >
+            <SelectTrigger
+              className="w-[160px]"
+              aria-label="Chinese script"
+              title="Chinese script"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {CHINESE_SCRIPTS.map((option) => (
+                <SelectItem key={option.id} value={option.id}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
 
         <span className="mx-1 hidden h-6 w-px bg-border sm:block" aria-hidden />
 
