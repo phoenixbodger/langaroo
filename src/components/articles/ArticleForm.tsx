@@ -30,6 +30,8 @@ interface ArticleFormProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   article?: Article | null;
+  /** Prefill values when creating a new article (e.g. from an imported file) */
+  draft?: Partial<ArticleInput> | null;
   defaultLanguage: LanguageCode;
   onSubmit: (input: ArticleInput) => Promise<void> | void;
 }
@@ -38,6 +40,7 @@ export function ArticleForm({
   open,
   onOpenChange,
   article,
+  draft,
   defaultLanguage,
   onSubmit,
 }: ArticleFormProps) {
@@ -53,15 +56,15 @@ export function ArticleForm({
   // Reset the form each time the dialog opens
   useEffect(() => {
     if (!open) return;
-    setTitle(article?.title ?? "");
-    setLanguage(article?.language ?? defaultLanguage);
-    setContent(article?.content ?? "");
-    setTranslation(article?.translation ?? "");
+    setTitle(article?.title ?? draft?.title ?? "");
+    setLanguage(article?.language ?? draft?.language ?? defaultLanguage);
+    setContent(article?.content ?? draft?.content ?? "");
+    setTranslation(article?.translation ?? draft?.translation ?? "");
     setTags(article?.tags.join(", ") ?? "");
-    setSourceUrl(article?.sourceUrl ?? "");
+    setSourceUrl(article?.sourceUrl ?? draft?.sourceUrl ?? "");
     setError(null);
     setSaving(false);
-  }, [open, article, defaultLanguage]);
+  }, [open, article, draft, defaultLanguage]);
 
   async function handleSubmit() {
     if (!title.trim()) {

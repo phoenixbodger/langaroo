@@ -12,8 +12,11 @@ features call an OpenAI-compatible endpoint the user configures
 ## Features
 
 - **Articles** — add/edit/delete Markdown articles per language, with tags,
-  search and language filtering. An optional translation field can hold your
-  own translation of the article.
+  search and language filtering. Import articles straight from **PDF, TXT,
+  Markdown, HTML, RTF, DOCX, ODT or EPUB** files: drag and drop or pick files
+  on the Articles page, review the detected titles and languages, then save
+  (or open in the editor). Text is extracted on this device and never uploaded.
+  An optional translation field can hold your own translation of the article.
 - **Reader** — plays the article aloud with the Web Speech API, highlights the
   word being spoken, supports per-sentence playback, speed/voice selection,
   and shows phonetics (inline or ruby) for all 12 languages. A translation
@@ -74,7 +77,7 @@ Italian, Spanish, Portuguese.
 ## Getting started
 
 ```bash
-npm install        # also copies the kuromoji dictionary into public/dict
+npm install        # also copies the kuromoji dictionary and pdf.js assets into public/
 npm run dev        # http://localhost:3000
 npm run build      # static export into ./out
 npm run typecheck
@@ -87,8 +90,10 @@ Node 20+ recommended.
 ### Testing
 
 `npm test` runs the vitest suite (`src/**/*.test.ts`): the SM-2 scheduler, the
-phonetics providers for every language, the AI response parsers and the text
-utilities (markdown stripping, sentence splitting, word segmentation).
+phonetics providers for every language, the AI response parsers, the text
+utilities (markdown stripping, sentence splitting, word segmentation) and the
+article import parsers (text encoding detection, HTML/RTF/PDF/DOCX/ODT/EPUB
+extraction, language guessing).
 
 `npm run generate:icons` regenerates the PNG PWA icons from
 `scripts/generate-icons.mjs` (dependency-free PNG encoder).
@@ -130,7 +135,7 @@ src/
                            /lessons/{grammar,chat,comprehension}, /settings, /offline
   components/
     layout/                Sidebar, header, language selector, theme toggle, install button
-    articles/              Article cards, markdown editor dialog
+    articles/              Article cards, markdown editor dialog, file import dialog
     reader/                ReaderView, SentenceView, controls, add-word dialog, picker
     vocabulary/            Lists, word form/row, flashcards, SRS study session
     references/            Reference cards, form, detail
@@ -139,6 +144,7 @@ src/
     ui/                    shadcn/ui primitives
   lib/
     db/                    Dexie schema, repositories and JSON backup/restore
+    import/                On-device article import: PDF (pdf.js), TXT/MD, HTML, RTF, DOCX, ODT, EPUB
     phonetics/             12 language providers + safe engine with identity fallback
     ai/                    OpenAI-compatible client, prompts, JSON parsing
     lessons/, references/  Built-in grammar lessons and reference content
@@ -147,6 +153,7 @@ src/
   stores/                  Persisted settings, PWA install, connectivity/queue
   types/                   Shared TypeScript types
 scripts/copy-kuromoji-dict.mjs   Copies kuromoji dict into public/dict (postinstall/prebuild)
+scripts/copy-pdf-assets.mjs      Copies the pdf.js worker, CMaps and fonts into public/pdfjs
 scripts/generate-icons.mjs       Regenerates the PNG PWA icons (npm run generate:icons)
 ```
 
@@ -169,4 +176,17 @@ scripts/generate-icons.mjs       Regenerates the PNG PWA icons (npm run generate
   on-device translation uses the browser's built-in `Translator` API (Chrome,
   feature-detected): each language pair downloads its model once while online
   and then works offline.
+- Article import runs entirely in the browser. PDFs need a text layer (scanned
+  PDFs are not OCR'd) and must not be password-protected; DRM-protected EPUBs
+  are not supported. PDF words, lines and paragraphs are rebuilt from text
+  positions, so complex layouts (multi-column pages, tables) are flattened and
+  heuristics decide where lines wrap and paragraphs end. Formatting, images and
+  tables in RTF/DOCX/ODT/HTML are flattened to text, and an EPUB book becomes
+  one article with all of its chapters. Files are capped at 25 MB, PDFs at 300
+  pages and 2 million characters, and the extracted text is saved into
+  IndexedDB with the rest of the article.
+- PDF import loads pdf.js (a separate ~330 kB bundle) the first time it is
+  used; the worker, CMaps and standard fonts are served from `/pdfjs` (copied
+  from `node_modules` at install/build) and cached by the service worker, so
+  later imports work offline.
 - Data is per-browser. Clearing site data removes everything.

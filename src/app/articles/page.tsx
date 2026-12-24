@@ -2,10 +2,14 @@
 
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { FileText, Plus, Search } from "lucide-react";
+import { FileText, Plus, Search, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { ArticleCard } from "@/components/articles/ArticleCard";
 import { ArticleForm } from "@/components/articles/ArticleForm";
+import {
+  ArticleImportDialog,
+  type ArticleImportValues,
+} from "@/components/articles/ArticleImportDialog";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,6 +41,20 @@ function ArticlesContent() {
   );
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Article | null>(null);
+  const [draft, setDraft] = useState<Partial<ArticleInput> | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
+
+  function openCreate(nextDraft: Partial<ArticleInput> | null = null) {
+    setEditing(null);
+    setDraft(nextDraft);
+    setDialogOpen(true);
+  }
+
+  function openEdit(target: Article) {
+    setDraft(null);
+    setEditing(target);
+    setDialogOpen(true);
+  }
 
   // Default the filter to the active language once settings are available
   useEffect(() => {
@@ -47,9 +65,9 @@ function ArticlesContent() {
   const openNew = searchParams.get("new") === "1";
   useEffect(() => {
     if (!openNew) return;
-    setEditing(null);
-    setDialogOpen(true);
+    openCreate();
     router.replace("/articles", { scroll: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openNew, router]);
 
   // /articles?edit=<id> opens the edit dialog for that article
@@ -58,9 +76,9 @@ function ArticlesContent() {
     if (!editId || loading) return;
     const target = articles.find((article) => article.id === editId);
     if (!target) return;
-    setEditing(target);
-    setDialogOpen(true);
+    openEdit(target);
     router.replace("/articles", { scroll: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editId, loading, articles, router]);
 
   const filtered = useMemo(() => {
@@ -93,6 +111,32 @@ function ArticlesContent() {
     toast.success("Article deleted");
   }
 
+  async function handleImport(items: ArticleImportValues[]) {
+    const added: Article[] = [];
+    for (const item of items) {
+      added.push(
+        await addArticle({
+          title: item.title,
+          language: item.language,
+          content: item.content,
+          tags: [],
+        })
+      );
+    }
+    // Make sure imported articles are visible when the filter would hide them
+    if (
+      languageFilter !== "all" &&
+      added.some((article) => article.language !== languageFilter)
+    ) {
+      setLanguageFilter("all");
+    }
+  }
+
+  function handleImportEdit(values: ArticleImportValues) {
+    setImportOpen(false);
+    openCreate(values);
+  }
+
   return (
     <div className="mx-auto w-full max-w-6xl p-4 sm:p-6">
       <PageHeader
@@ -100,14 +144,14 @@ function ArticlesContent() {
         title="Articles"
         description="Add and manage the reading material you want to study. Articles can be opened in the Reader with phonetics and text-to-speech."
         action={
-          <Button
-            onClick={() => {
-              setEditing(null);
-              setDialogOpen(true);
-            }}
-          >
-            <Plus className="h-4 w-4" /> New article
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setImportOpen(true)}>
+              <Upload className="h-4 w-4" /> Import
+            </Button>
+            <Button onClick={() => openCreate()}>
+              <Plus className="h-4 w-4" /> New article
+            </Button>
+          </div>
         }
       />
 
@@ -163,15 +207,14 @@ function ArticlesContent() {
                 Add your first article in {getLanguage(activeLanguage).name} and
                 open it in the Reader.
               </p>
-              <Button
-                className="mt-4"
-                onClick={() => {
-                  setEditing(null);
-                  setDialogOpen(true);
-                }}
-              >
-                <Plus className="h-4 w-4" /> Add your first article
-              </Button>
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
+                <Button onClick={() => openCreate()}>
+                  <Plus className="h-4 w-4" /> Add your first article
+                </Button>
+                <Button variant="outline" onClick={() => setImportOpen(true)}>
+                  <Upload className="h-4 w-4" /> Import a file
+                </Button>
+              </div>
             </>
           ) : (
             <>
@@ -188,10 +231,7 @@ function ArticlesContent() {
             <ArticleCard
               key={article.id}
               article={article}
-              onEdit={(target) => {
-                setEditing(target);
-                setDialogOpen(true);
-              }}
+              onEdit={openEdit}
               onDelete={handleDelete}
             />
           ))}
@@ -202,8 +242,17 @@ function ArticlesContent() {
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         article={editing}
+        draft={draft}
         defaultLanguage={activeLanguage}
         onSubmit={handleSubmit}
+      />
+
+      <ArticleImportDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        defaultLanguage={activeLanguage}
+        onImport={handleImport}
+        onEditInForm={handleImportEdit}
       />
     </div>
   );

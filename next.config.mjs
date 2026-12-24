@@ -26,8 +26,8 @@ const withPWA = withPWAInit({
       },
     },
     {
-      // Static assets (JS, CSS, fonts, images): serve from cache, refresh in background
-      urlPattern: /\.(?:css|js|woff2?|png|jpe?g|svg|ico|webp|json)$/i,
+      // Static assets (JS, CSS, fonts, images, pdf.js data): serve from cache, refresh in background
+      urlPattern: /\.(?:css|js|mjs|woff2?|png|jpe?g|svg|ico|webp|json|bcmap|pfb)$/i,
       handler: "StaleWhileRevalidate",
       options: {
         cacheName: "langaroo-assets",

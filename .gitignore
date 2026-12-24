@@ -38,6 +38,9 @@ next-env.d.ts
 # kuromoji dictionary copied by scripts/copy-kuromoji-dict.mjs
 /public/dict
 
+# pdf.js worker, CMaps and fonts copied by scripts/copy-pdf-assets.mjs
+/public/pdfjs
+
 # next-pwa generated service worker
 /public/sw.js
 /public/sw.js.map
