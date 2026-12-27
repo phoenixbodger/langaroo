@@ -38,14 +38,25 @@ interface UseTTSOptions {
   onBackendError?: (message: string) => void;
 }
 
-/**
- * Playback state for ONE sentence. The Speech SDK closes the audio destination
- * at the end of every synthesis turn (SynthesisTurn.onComplete), so a session
- * cannot be reused for the next sentence.
- */
+type AzureSynthesizer =
+  import("microsoft-cognitiveservices-speech-sdk").SpeechSynthesizer;
+
+/** Synthesized audio for one sentence plus its word timing */
+interface AzureClip {
+  /** Blob URL of the synthesized MP3, revoked once played */
+  url: string;
+  boundaries: AzureHighlightEvent[];
+  durationSeconds: number;
+}
+
+interface AzurePrefetch {
+  generation: number;
+  index: number;
+  promise: Promise<AzureClip | null>;
+}
+
+/** Playback state for the sentence currently being spoken */
 interface AzureSession {
-  synthesizer: import("microsoft-cognitiveservices-speech-sdk").SpeechSynthesizer;
-  speaker: import("microsoft-cognitiveservices-speech-sdk").SpeakerAudioDestination;
   cancelWait: (() => void) | null;
   /** Stops the highlight animation loop for this sentence */
   stopHighlight: (() => void) | null;
@@ -77,6 +88,8 @@ export function useTTS({
   const browserSupportedRef = useRef(false);
   const azureFailedRef = useRef(false);
   const azureSessionRef = useRef<AzureSession | null>(null);
+  const azurePrefetchRef = useRef<AzurePrefetch | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
   const onBackendErrorRef = useRef(onBackendError);
   const lastBackendRef = useRef<ResolvedTTSEngine | null>(backend);
 
@@ -95,15 +108,30 @@ export function useTTS({
       // ignore
     }
     try {
-      session.speaker.pause();
+      audioRef.current?.pause();
     } catch {
       // ignore
     }
-    try {
-      session.synthesizer.close();
-    } catch {
-      // ignore
+  }, []);
+
+  /** Drop the prefetched next sentence and release its Blob URL */
+  const clearAzurePrefetch = useCallback(() => {
+    const pending = azurePrefetchRef.current;
+    azurePrefetchRef.current = null;
+    if (!pending) return;
+    void pending.promise.then((clip) => {
+      if (clip) URL.revokeObjectURL(clip.url);
+    });
+  }, []);
+
+  /** One reusable HTMLAudioElement plays every Azure sentence */
+  const getAudio = useCallback((): HTMLAudioElement | null => {
+    if (typeof window === "undefined") return null;
+    if (!audioRef.current) {
+      audioRef.current = new Audio();
+      audioRef.current.preload = "auto";
     }
+    return audioRef.current;
   }, []);
 
   useEffect(() => {
@@ -118,9 +146,12 @@ export function useTTS({
     if (lastBackendRef.current !== backend) {
       lastBackendRef.current = backend;
       azureFailedRef.current = false;
-      if (backend !== "azure") disposeAzureSession();
+      if (backend !== "azure") {
+        clearAzurePrefetch();
+        disposeAzureSession();
+      }
     }
-  }, [backend, disposeAzureSession]);
+  }, [backend, clearAzurePrefetch, disposeAzureSession]);
 
   useEffect(() => {
     browserSupportedRef.current =
@@ -133,9 +164,10 @@ export function useTTS({
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
       }
+      clearAzurePrefetch();
       disposeAzureSession();
     };
-  }, [backend, disposeAzureSession]);
+  }, [backend, clearAzurePrefetch, disposeAzureSession]);
 
   // Warm the SDK so the first Play starts inside the click gesture
   useEffect(() => {
@@ -223,53 +255,46 @@ export function useTTS({
     [finish]
   );
 
-  const speakAzureSentence = useCallback(
-    async (index: number, generation: number) => {
+  const synthesizeAzureSentence = useCallback(
+    async (index: number, generation: number): Promise<AzureClip | null> => {
       const sentences = sentencesRef.current;
-      if (index < 0 || index >= sentences.length) {
-        finish();
-        return;
-      }
-      indexRef.current = index;
+      if (index < 0 || index >= sentences.length) return null;
       const text = sentences[index];
       const current = settingsRef.current;
       const config = current.azure;
-      if (!config?.key || !config.region) {
-        finish();
-        return;
-      }
+      if (!config?.key || !config.region) return null;
 
+      const sdk = await loadSpeechSdk();
+      if (generation !== generationRef.current) return null;
+
+      const speechConfig = sdk.SpeechConfig.fromSubscription(
+        config.key,
+        config.region
+      );
+      speechConfig.speechSynthesisOutputFormat =
+        sdk.SpeechSynthesisOutputFormat.Audio24Khz48KBitRateMonoMp3;
+
+      const voice = resolveAzureVoice(current.voiceURI, current.lang);
+      const ssml = buildAzureSsml({
+        text,
+        lang: current.lang,
+        voice,
+        rate: current.rate,
+        pitch: current.pitch,
+      });
+
+      // Word boundary events arrive while the audio is still being
+      // synthesized, ahead of playback; collect their audio offsets so the
+      // highlight can follow the real playback position later.
+      const boundaries: AzureHighlightEvent[] = [];
+      const output: { audio?: ArrayBuffer; durationTicks?: number } = {};
+      let synthesizer: AzureSynthesizer | null = null;
       try {
-        const sdk = await loadSpeechSdk();
-        if (generation !== generationRef.current) return;
-
-        // The SDK closes the speaker at the end of each synthesis turn, so
-        // every sentence gets its own speaker + synthesizer. Reusing them made
-        // the second sentence silent and stopped the article after one line.
-        disposeAzureSession();
-        const speechConfig = sdk.SpeechConfig.fromSubscription(
-          config.key,
-          config.region
-        );
-        const speaker = new sdk.SpeakerAudioDestination();
-        const synthesizer = new sdk.SpeechSynthesizer(
-          speechConfig,
-          sdk.AudioConfig.fromSpeakerOutput(speaker)
-        );
-
-        const voice = resolveAzureVoice(current.voiceURI, current.lang);
-        const ssml = buildAzureSsml({
-          text,
-          lang: current.lang,
-          voice,
-          rate: current.rate,
-          pitch: current.pitch,
-        });
-
-        // Word boundary events arrive while the audio is still being
-        // synthesized, ahead of playback. Collect their audio offsets and
-        // highlight from the speaker's actual playback position instead.
-        const boundaries: AzureHighlightEvent[] = [];
+        // Passing null (not undefined) skips the default speaker output so the
+        // SDK returns the audio bytes in result.audioData instead of streaming
+        // them through MediaSource, whose end-of-playback event proved
+        // unreliable (the speaker never reported onAudioEnd).
+        synthesizer = new sdk.SpeechSynthesizer(speechConfig, null);
         synthesizer.wordBoundary = (_sender, event) => {
           if (generation !== generationRef.current) return;
           if (
@@ -291,91 +316,29 @@ export function useTTS({
           });
         };
 
-        const session: AzureSession = {
-          synthesizer,
-          speaker,
-          cancelWait: null,
-          stopHighlight: null,
-        };
-        azureSessionRef.current = session;
-
-        setStatus("speaking");
-        setHighlight({ sentenceIndex: index, charStart: 0, charEnd: 0 });
-
-        let timeline = buildAzureHighlightTimeline(boundaries);
-        let timelineCount = 0;
-        let lastStart = 0;
-        let lastEnd = 0;
-        let frame: number | null = null;
-        const step = () => {
-          if (generation !== generationRef.current) return;
-          if (boundaries.length !== timelineCount) {
-            timeline = buildAzureHighlightTimeline(boundaries);
-            timelineCount = boundaries.length;
-          }
-          const now = speaker.currentTime;
-          const range = now >= 0 ? highlightAtTime(timeline, now) : null;
-          const charStart = range?.charStart ?? 0;
-          const charEnd = range?.charEnd ?? 0;
-          if (charStart !== lastStart || charEnd !== lastEnd) {
-            lastStart = charStart;
-            lastEnd = charEnd;
-            setHighlight({ sentenceIndex: index, charStart, charEnd });
-          }
-          frame = requestAnimationFrame(step);
-        };
-        frame = requestAnimationFrame(step);
-        session.stopHighlight = () => {
-          if (frame !== null) cancelAnimationFrame(frame);
-          frame = null;
-          session.stopHighlight = null;
-        };
-
         await new Promise<void>((resolve, reject) => {
           let settled = false;
-          let synthesisTimer: ReturnType<typeof setTimeout> | null = null;
-          let playbackTimer: ReturnType<typeof setTimeout> | null = null;
-          const clearTimers = () => {
-            if (synthesisTimer !== null) clearTimeout(synthesisTimer);
-            if (playbackTimer !== null) clearTimeout(playbackTimer);
-            synthesisTimer = null;
-            playbackTimer = null;
-          };
+          const timer = setTimeout(() => {
+            if (settled) return;
+            settled = true;
+            reject(new Error("Azure Speech synthesis timed out."));
+          }, 30000);
           const settle = (error?: Error) => {
             if (settled) return;
             settled = true;
-            clearTimers();
-            session.cancelWait = null;
+            clearTimeout(timer);
             if (error) reject(error);
             else resolve();
           };
-
-          session.cancelWait = () => settle();
-          speaker.onAudioEnd = () => settle();
-          synthesisTimer = setTimeout(
-            () => settle(new Error("Azure Speech synthesis timed out.")),
-            30000
-          );
-
-          synthesizer.speakSsmlAsync(
+          synthesizer!.speakSsmlAsync(
             ssml.ssml,
             (result) => {
               if (
                 result.reason === sdk.ResultReason.SynthesizingAudioCompleted
               ) {
-                if (synthesisTimer !== null) clearTimeout(synthesisTimer);
-                synthesisTimer = null;
-                if (settled) return;
-                // If the speaker never reports the end of playback, move on
-                // instead of hanging on this sentence forever.
-                const audioSeconds = Math.max(
-                  azureTicksToSeconds(result.audioDuration ?? 0),
-                  0
-                );
-                playbackTimer = setTimeout(
-                  () => settle(),
-                  Math.max(20000, audioSeconds * 1500 + 5000)
-                );
+                output.audio = result.audioData;
+                output.durationTicks = result.audioDuration;
+                settle();
                 return;
               }
               const canceled = sdk.CancellationDetails.fromResult(result);
@@ -390,9 +353,154 @@ export function useTTS({
           );
         });
 
+        if (generation !== generationRef.current) return null;
+        if (!output.audio || output.audio.byteLength === 0) {
+          throw new Error("Azure Speech returned no audio.");
+        }
+        return {
+          url: URL.createObjectURL(
+            new Blob([output.audio], { type: "audio/mpeg" })
+          ),
+          boundaries,
+          durationSeconds: Math.max(
+            azureTicksToSeconds(output.durationTicks ?? 0),
+            0
+          ),
+        };
+      } finally {
+        try {
+          synthesizer?.close();
+        } catch {
+          // ignore
+        }
+      }
+    },
+    []
+  );
+
+  const speakAzureSentence = useCallback(
+    async (index: number, generation: number) => {
+      const sentences = sentencesRef.current;
+      if (index < 0 || index >= sentences.length) {
+        finish();
+        return;
+      }
+      indexRef.current = index;
+      setStatus("speaking");
+      setHighlight({ sentenceIndex: index, charStart: 0, charEnd: 0 });
+
+      try {
+        // Use the clip prefetched while the previous sentence played
+        const prefetched = azurePrefetchRef.current;
+        azurePrefetchRef.current = null;
+        let clip: AzureClip | null = null;
+        if (
+          prefetched &&
+          prefetched.generation === generation &&
+          prefetched.index === index
+        ) {
+          clip = await prefetched.promise;
+        }
+        if (generation !== generationRef.current) {
+          if (clip) URL.revokeObjectURL(clip.url);
+          return;
+        }
+        if (!clip) clip = await synthesizeAzureSentence(index, generation);
+        if (generation !== generationRef.current) {
+          if (clip) URL.revokeObjectURL(clip.url);
+          return;
+        }
+        if (!clip) {
+          finish();
+          return;
+        }
+
+        // Synthesize the next sentence while this one plays so chaining has
+        // no audible gap
+        const nextIndex = index + 1;
+        if (nextIndex < sentencesRef.current.length) {
+          const promise = synthesizeAzureSentence(nextIndex, generation).catch(
+            () => null
+          );
+          azurePrefetchRef.current = { generation, index: nextIndex, promise };
+        }
+
+        const audio = getAudio();
+        if (!audio) {
+          URL.revokeObjectURL(clip.url);
+          finish();
+          return;
+        }
+
+        const timeline = buildAzureHighlightTimeline(clip.boundaries);
+        let lastStart = 0;
+        let lastEnd = 0;
+        let frame: number | null = null;
+
+        const session: AzureSession = { cancelWait: null, stopHighlight: null };
+        azureSessionRef.current = session;
+
+        const step = () => {
+          if (generation !== generationRef.current) return;
+          const range = highlightAtTime(timeline, audio.currentTime);
+          const charStart = range?.charStart ?? 0;
+          const charEnd = range?.charEnd ?? 0;
+          if (charStart !== lastStart || charEnd !== lastEnd) {
+            lastStart = charStart;
+            lastEnd = charEnd;
+            setHighlight({ sentenceIndex: index, charStart, charEnd });
+          }
+          frame = requestAnimationFrame(step);
+        };
+
+        audio.src = clip.url;
+        frame = requestAnimationFrame(step);
+        session.stopHighlight = () => {
+          if (frame !== null) cancelAnimationFrame(frame);
+          frame = null;
+          session.stopHighlight = null;
+        };
+
+        await new Promise<void>((resolve, reject) => {
+          let settled = false;
+          let playbackTimer: ReturnType<typeof setTimeout> | null = null;
+          const settle = (error?: Error) => {
+            if (settled) return;
+            settled = true;
+            if (playbackTimer !== null) clearTimeout(playbackTimer);
+            playbackTimer = null;
+            session.cancelWait = null;
+            if (error) reject(error);
+            else resolve();
+          };
+
+          session.cancelWait = () => settle();
+          audio.onended = () => settle();
+          audio.onerror = () =>
+            settle(new Error("Azure Speech audio playback failed."));
+          // Insurance only: audio.onended is reliable for a complete Blob.
+          playbackTimer = setTimeout(
+            () => settle(),
+            Math.max(20000, clip.durationSeconds * 1500 + 5000)
+          );
+          void audio.play().catch((error: unknown) =>
+            settle(
+              error instanceof Error
+                ? error
+                : new Error("Azure Speech audio playback failed.")
+            )
+          );
+        });
+
         session.stopHighlight?.();
-        if (generation !== generationRef.current) return;
+        audio.onended = null;
+        audio.onerror = null;
+        if (generation !== generationRef.current) {
+          URL.revokeObjectURL(clip.url);
+          return;
+        }
         disposeAzureSession();
+        URL.revokeObjectURL(clip.url);
 
         const next = indexRef.current + 1;
         if (next < sentencesRef.current.length) {
@@ -419,7 +527,13 @@ export function useTTS({
         }
       }
     },
-    [disposeAzureSession, finish, speakBrowserSentence]
+    [
+      disposeAzureSession,
+      finish,
+      getAudio,
+      speakBrowserSentence,
+      synthesizeAzureSentence,
+    ]
   );
 
   /** Start speaking from a sentence index (0 by default) */
@@ -430,6 +544,7 @@ export function useTTS({
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
       }
+      clearAzurePrefetch();
       disposeAzureSession();
       sentencesRef.current = sentences;
       setHighlight(null);
@@ -453,7 +568,13 @@ export function useTTS({
         speakBrowserSentence(fromIndex);
       }
     },
-    [disposeAzureSession, finish, speakAzureSentence, speakBrowserSentence]
+    [
+      clearAzurePrefetch,
+      disposeAzureSession,
+      finish,
+      speakAzureSentence,
+      speakBrowserSentence,
+    ]
   );
 
   const azureActive = () =>
@@ -466,16 +587,17 @@ export function useTTS({
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
     }
+    clearAzurePrefetch();
     disposeAzureSession();
     setStatus("idle");
     setHighlight(null);
     indexRef.current = 0;
-  }, [disposeAzureSession]);
+  }, [clearAzurePrefetch, disposeAzureSession]);
 
   const pause = useCallback(() => {
     if (azureActive()) {
       try {
-        azureSessionRef.current?.speaker.pause();
+        audioRef.current?.pause();
       } catch {
         // ignore
       }
@@ -491,7 +613,7 @@ export function useTTS({
 
   const resume = useCallback(() => {
     if (azureActive()) {
-      azureSessionRef.current?.speaker.resume();
+      void audioRef.current?.play().catch(() => {});
       setStatus("speaking");
       return;
     }
