@@ -70,6 +70,32 @@ export function azureVoiceForLanguage(
   return defaultEntry?.[1] ?? FALLBACK_VOICE;
 }
 
+const AZURE_VOICE_SHORT_NAME = /^[a-z]{2,3}(-[A-Za-z0-9:]+)+Neural$/;
+
+/** True for an Azure neural voice short name, e.g. "es-ES-ElviraNeural" */
+export function isAzureVoiceShortName(name: string): boolean {
+  return AZURE_VOICE_SHORT_NAME.test(name.trim());
+}
+
+/**
+ * Pick the Azure voice for a saved voice id. The saved id is used only when
+ * it is an Azure voice — a browser voice name picked while the browser engine
+ * was active (e.g. "Google 國語（臺灣）") must never be sent to Azure.
+ * Otherwise the default voice for the language is used.
+ */
+export function resolveAzureVoice(
+  voiceId: string | undefined,
+  ttsLang: string,
+  voices: AzureVoice[] = []
+): string {
+  const id = voiceId?.trim();
+  if (id) {
+    if (voices.some((voice) => voice.ShortName === id)) return id;
+    if (isAzureVoiceShortName(id)) return id;
+  }
+  return azureVoiceForLanguage(ttsLang, voices);
+}
+
 const XML_ESCAPES: Record<string, string> = {
   "&": "&amp;",
   "<": "&lt;",

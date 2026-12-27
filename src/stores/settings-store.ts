@@ -3,6 +3,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { DEFAULT_AI_SETTINGS, DEFAULT_SETTINGS } from "@/lib/constants";
+import { migratePersistedSettings } from "@/lib/settings-migrate";
 import type {
   AISettings,
   AppSettings,
@@ -71,7 +72,9 @@ export const useSettingsStore = create<SettingsState>()(
     }),
     {
       name: "langaroo-settings",
-      version: 1,
+      version: 2,
+      migrate: (persisted, version) =>
+        migratePersistedSettings(persisted, version) as SettingsState,
     }
   )
 );

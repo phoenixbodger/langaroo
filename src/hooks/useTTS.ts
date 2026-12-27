@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  azureVoiceForLanguage,
   buildAzureSsml,
   loadSpeechSdk,
   mapAzureWordBoundary,
+  resolveAzureVoice,
 } from "@/lib/tts/azure";
 import type { ResolvedTTSEngine } from "@/lib/tts/engine";
 
@@ -245,8 +245,7 @@ export function useTTS({
           azureSessionRef.current = session;
         }
 
-        const voice =
-          current.voiceURI?.trim() || azureVoiceForLanguage(current.lang);
+        const voice = resolveAzureVoice(current.voiceURI, current.lang);
         const ssml = buildAzureSsml({
           text,
           lang: current.lang,

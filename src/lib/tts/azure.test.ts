@@ -5,8 +5,10 @@ import {
   azureVoiceForLanguage,
   buildAzureSsml,
   escapeXml,
+  isAzureVoiceShortName,
   mapAzureWordBoundary,
   resolveAzureSpeechConfig,
+  resolveAzureVoice,
 } from "./azure";
 
 describe("escapeXml", () => {
@@ -135,6 +137,50 @@ describe("azureVoiceForLanguage", () => {
         { ShortName: "en-US-AriaNeural", DisplayName: "Aria", Locale: "en-US" },
       ])
     ).toBe("ja-JP-KeitaNeural");
+  });
+});
+
+describe("isAzureVoiceShortName", () => {
+  it("accepts Azure neural voice short names only", () => {
+    expect(isAzureVoiceShortName("zh-CN-XiaoxiaoNeural")).toBe(true);
+    expect(isAzureVoiceShortName("es-ES-ElviraNeural")).toBe(true);
+    expect(isAzureVoiceShortName("en-US-AvaMultilingualNeural")).toBe(true);
+    expect(isAzureVoiceShortName("zh-CN-liaoning-XiaobeiNeural")).toBe(true);
+    // Browser voices must never be sent to Azure
+    expect(isAzureVoiceShortName("Google 國語（臺灣）")).toBe(false);
+    expect(isAzureVoiceShortName("Tingting")).toBe(false);
+    expect(
+      isAzureVoiceShortName(
+        "Microsoft Xiaoxiao Online (Natural) - Chinese (Mainland)"
+      )
+    ).toBe(false);
+    expect(isAzureVoiceShortName("")).toBe(false);
+  });
+});
+
+describe("resolveAzureVoice", () => {
+  it("keeps a valid Azure voice and rejects browser voice names", () => {
+    expect(resolveAzureVoice("zh-CN-YunxiNeural", "zh-CN")).toBe(
+      "zh-CN-YunxiNeural"
+    );
+    expect(resolveAzureVoice("Google 國語（臺灣）", "zh-CN")).toBe(
+      "zh-CN-XiaoxiaoNeural"
+    );
+    expect(resolveAzureVoice(undefined, "es-ES")).toBe("es-ES-ElviraNeural");
+    expect(resolveAzureVoice("  ", "ja-JP")).toBe("ja-JP-NanamiNeural");
+  });
+
+  it("prefers a saved voice that exists in the fetched list", () => {
+    const voices = [
+      { ShortName: "pt-BR-ThalitaNeural", DisplayName: "Thalita", Locale: "pt-BR" },
+      { ShortName: "en-US-AriaNeural", DisplayName: "Aria", Locale: "en-US" },
+    ];
+    expect(resolveAzureVoice("pt-BR-ThalitaNeural", "pt-BR", voices)).toBe(
+      "pt-BR-ThalitaNeural"
+    );
+    expect(resolveAzureVoice("Google português do Brasil", "pt-BR", voices)).toBe(
+      "pt-BR-ThalitaNeural"
+    );
   });
 });
 

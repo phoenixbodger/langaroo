@@ -146,6 +146,16 @@ export function ReaderView({ article }: { article: Article }) {
     onBackendError: (message) => toast.error(message),
   });
 
+  // With Azure Speech the picker lists Azure voices, so a saved browser voice
+  // is shown as "Default voice" instead of a stale selection.
+  const selectedVoiceId = useMemo(() => {
+    if (!voiceURI) return undefined;
+    if (ttsBackend !== "azure") return voiceURI;
+    return languageVoices.some((voice) => voice.id === voiceURI)
+      ? voiceURI
+      : undefined;
+  }, [voiceURI, ttsBackend, languageVoices]);
+
   // Word runs without phonetics — used until phonetics are ready
   const fallbackRuns = useMemo(
     () =>
@@ -310,7 +320,7 @@ export function ReaderView({ article }: { article: Article }) {
         rate={ttsRate}
         onRateChange={setTtsRate}
         voices={languageVoices}
-        voiceURI={voiceURI}
+        voiceURI={selectedVoiceId}
         onVoiceChange={(uri) =>
           setVoiceForLanguage(article.language, uri ?? undefined)
         }
