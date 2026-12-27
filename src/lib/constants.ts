@@ -2,12 +2,14 @@ import type {
   AIProvider,
   AISettings,
   AppSettings,
+  AzureServiceConfig,
   ChineseScript,
   LanguageCode,
   LanguageDef,
   TranslationEngine,
   TranslationSourceLanguage,
   TranslationTarget,
+  TTSEngine,
 } from "@/types";
 
 export const LANGUAGES: LanguageDef[] = [
@@ -162,17 +164,22 @@ export interface AIProviderPreset {
 
 export const AI_PROVIDERS: AIProviderPreset[] = [
   {
+    id: "google",
+    label: "Google Gemini",
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+    models: ["gemini-helium", "gemini-4-neon", "gemini-4-carbon"],
+    requiresApiKey: true,
+    description:
+      "Google AI Studio (Gemini) key via the OpenAI-compatible endpoint. Used for lessons, chat and comprehension.",
+  },
+  {
     id: "openrouter",
     label: "OpenRouter",
     baseUrl: "https://openrouter.ai/api/v1",
-    models: [
-      "openai/gpt-4o-mini",
-      "openai/gpt-4o",
-      "anthropic/claude-3.5-sonnet",
-      "google/gemini-flash-1.5",
-    ],
+    models: ["openai/gpt-4o-mini", "openai/gpt-4o"],
     requiresApiKey: true,
-    description: "One API key for many hosted models.",
+    description:
+      "One API key for many hosted models — bring your own OpenRouter account and key.",
   },
   {
     id: "openai",
@@ -209,11 +216,48 @@ export const AI_PROVIDERS: AIProviderPreset[] = [
   },
 ];
 
+function envValue(value: string | undefined): string {
+  return value?.trim() ?? "";
+}
+
+/** Default Azure region used with the shared keys when no region is set */
+export const DEFAULT_AZURE_REGION = "eastus";
+
+/**
+ * Optional shared AI keys baked in at build time (repository secrets for
+ * deploys, .env.local for local development). The app is a static export, so
+ * these values ship in the public JavaScript bundle: use dedicated, capped
+ * keys. They are never stored in localStorage; a request falls back to them
+ * only when no personal key is set and the endpoint belongs to that provider.
+ * Only the Gemini key is shared — other providers (OpenRouter, OpenAI, local
+ * servers, custom) use the user's own key from Settings.
+ */
+export const SHARED_AI_API_KEYS: Partial<Record<AIProvider, string>> = {
+  google: envValue(process.env.NEXT_PUBLIC_GOOGLE_AI_API_KEY),
+};
+
+/**
+ * Shared Azure keys (NEXT_PUBLIC_AZURE_*_KEY / _REGION). Like the AI keys they
+ * end up in the public bundle. Speech and Translator keys are independent.
+ */
+export const SHARED_AZURE_SPEECH: AzureServiceConfig = {
+  key: envValue(process.env.NEXT_PUBLIC_AZURE_SPEECH_KEY),
+  region:
+    envValue(process.env.NEXT_PUBLIC_AZURE_SPEECH_REGION) || DEFAULT_AZURE_REGION,
+};
+
+export const SHARED_AZURE_TRANSLATOR: AzureServiceConfig = {
+  key: envValue(process.env.NEXT_PUBLIC_AZURE_TRANSLATOR_KEY),
+  region:
+    envValue(process.env.NEXT_PUBLIC_AZURE_TRANSLATOR_REGION) ||
+    DEFAULT_AZURE_REGION,
+};
+
 export const DEFAULT_AI_SETTINGS: AISettings = {
-  provider: "openrouter",
-  baseUrl: "https://openrouter.ai/api/v1",
+  provider: "google",
+  baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
   apiKey: "",
-  model: "openai/gpt-4o-mini",
+  model: "gemini-helium",
   temperature: 0.7,
 };
 
@@ -249,9 +293,16 @@ export const CHINESE_SCRIPTS: { id: ChineseScript; label: string }[] = [
 ];
 
 export const TRANSLATION_ENGINES: { id: TranslationEngine; label: string }[] = [
-  { id: "auto", label: "Auto (AI, then on-device)" },
+  { id: "auto", label: "Auto (Azure, then AI, then on-device)" },
+  { id: "azure", label: "Azure Translator (cloud)" },
   { id: "ai", label: "AI provider only" },
   { id: "on-device", label: "On-device (Chrome)" },
+];
+
+export const TTS_ENGINES: { id: TTSEngine; label: string }[] = [
+  { id: "auto", label: "Auto (Azure when configured)" },
+  { id: "azure", label: "Azure Speech (cloud)" },
+  { id: "browser", label: "Browser voices (offline)" },
 ];
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -259,6 +310,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   ttsRate: 1,
   ttsPitch: 1,
   ttsVoiceByLang: {},
+  ttsEngine: "auto",
+  azureSpeech: { key: "", region: "" },
+  azureTranslator: { key: "", region: "" },
   phoneticsMode: "off",
   showTranslation: false,
   translationSource: DEFAULT_TRANSLATION_SOURCE,

@@ -1,7 +1,7 @@
 import type { LanguageCode } from "./language";
 
 /** Which translation backend the reader should use */
-export type TranslationEngine = "auto" | "ai" | "on-device";
+export type TranslationEngine = "auto" | "azure" | "ai" | "on-device";
 
 /** Source language for translation; "auto" follows the article language */
 export type TranslationSourceLanguage = LanguageCode | "auto";

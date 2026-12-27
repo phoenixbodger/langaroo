@@ -6,11 +6,13 @@ import { DEFAULT_AI_SETTINGS, DEFAULT_SETTINGS } from "@/lib/constants";
 import type {
   AISettings,
   AppSettings,
+  AzureServiceConfig,
   ChineseScript,
   LanguageCode,
   PhoneticsMode,
   TranslationEngine,
   TranslationSourceLanguage,
+  TTSEngine,
 } from "@/types";
 
 interface SettingsState extends AppSettings {
@@ -23,6 +25,9 @@ interface SettingsState extends AppSettings {
   setChineseScript: (script: ChineseScript) => void;
   setTtsRate: (rate: number) => void;
   setTtsPitch: (pitch: number) => void;
+  setTtsEngine: (engine: TTSEngine) => void;
+  setAzureSpeech: (patch: Partial<AzureServiceConfig>) => void;
+  setAzureTranslator: (patch: Partial<AzureServiceConfig>) => void;
   setVoiceForLanguage: (
     language: LanguageCode,
     voiceURI: string | undefined
@@ -48,6 +53,13 @@ export const useSettingsStore = create<SettingsState>()(
       setChineseScript: (chineseScript) => set({ chineseScript }),
       setTtsRate: (ttsRate) => set({ ttsRate }),
       setTtsPitch: (ttsPitch) => set({ ttsPitch }),
+      setTtsEngine: (ttsEngine) => set({ ttsEngine }),
+      setAzureSpeech: (patch) =>
+        set((state) => ({ azureSpeech: { ...state.azureSpeech, ...patch } })),
+      setAzureTranslator: (patch) =>
+        set((state) => ({
+          azureTranslator: { ...state.azureTranslator, ...patch },
+        })),
       setVoiceForLanguage: (language, voiceURI) =>
         set((state) => ({
           ttsVoiceByLang: { ...state.ttsVoiceByLang, [language]: voiceURI },

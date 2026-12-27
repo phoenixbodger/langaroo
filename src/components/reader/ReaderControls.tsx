@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import type { TTSStatus } from "@/hooks/useTTS";
+import type { VoiceOption } from "@/hooks/useVoices";
 import {
   CHINESE_SCRIPTS,
   TRANSLATION_SOURCES,
@@ -37,7 +38,7 @@ interface ReaderControlsProps {
   status: TTSStatus;
   rate: number;
   onRateChange: (rate: number) => void;
-  voices: SpeechSynthesisVoice[];
+  voices: VoiceOption[];
   voiceURI: string | undefined;
   onVoiceChange: (voiceURI: string | undefined) => void;
   onPlayPause: () => void;
@@ -162,7 +163,7 @@ export function ReaderControls({
           <SelectContent>
             <SelectItem value={DEFAULT_VOICE}>Default voice</SelectItem>
             {voices.map((voice) => (
-              <SelectItem key={voice.voiceURI} value={voice.voiceURI}>
+              <SelectItem key={voice.id} value={voice.id}>
                 {voice.name} ({voice.lang})
               </SelectItem>
             ))}

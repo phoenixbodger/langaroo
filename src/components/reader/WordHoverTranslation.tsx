@@ -49,7 +49,11 @@ function WordHoverContent({ word, language }: WordHoverContentProps) {
       <p className="text-[10px] opacity-70">Click to save to vocabulary</p>
       {engine && (
         <p className="text-[10px] opacity-60">
-          {engine === "on-device" ? "On-device" : "AI"}
+          {engine === "on-device"
+            ? "On-device"
+            : engine === "azure"
+              ? "Azure"
+              : "AI"}
         </p>
       )}
     </div>

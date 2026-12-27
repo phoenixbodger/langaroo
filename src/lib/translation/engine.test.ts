@@ -31,38 +31,79 @@ describe("isLocalAIBaseUrl", () => {
 });
 
 describe("resolveTranslationEngines", () => {
+  const base = {
+    azureReady: false,
+    aiReady: true,
+    online: true,
+    localAI: false,
+    onDeviceSupported: true,
+  };
+
   it("uses AI first when online and configured", () => {
+    expect(
+      resolveTranslationEngines({ preference: "auto", ...base })
+    ).toEqual(["ai", "on-device"]);
+  });
+
+  it("prefers Azure Translator when configured and online", () => {
     expect(
       resolveTranslationEngines({
         preference: "auto",
-        aiReady: true,
-        online: true,
-        localAI: false,
-        onDeviceSupported: true,
+        ...base,
+        azureReady: true,
       })
-    ).toEqual(["ai", "on-device"]);
+    ).toEqual(["azure", "ai", "on-device"]);
+  });
+
+  it("skips Azure Translator when offline", () => {
+    expect(
+      resolveTranslationEngines({
+        preference: "auto",
+        ...base,
+        azureReady: true,
+        online: false,
+      })
+    ).toEqual(["on-device"]);
+  });
+
+  it("honours an explicit Azure preference", () => {
+    expect(
+      resolveTranslationEngines({
+        preference: "azure",
+        ...base,
+        azureReady: true,
+      })
+    ).toEqual(["azure"]);
+    expect(
+      resolveTranslationEngines({ preference: "azure", ...base })
+    ).toEqual([]);
+    expect(
+      resolveTranslationEngines({
+        preference: "azure",
+        ...base,
+        azureReady: true,
+        online: false,
+      })
+    ).toEqual([]);
   });
 
   it("uses on-device first when offline (excluding local AI endpoints)", () => {
     expect(
       resolveTranslationEngines({
         preference: "auto",
-        aiReady: true,
+        ...base,
         online: false,
-        localAI: false,
-        onDeviceSupported: true,
       })
-    ).toEqual(["on-device", "ai"]);
+    ).toEqual(["on-device"]);
   });
 
   it("keeps local AI endpoints available offline", () => {
     expect(
       resolveTranslationEngines({
         preference: "auto",
-        aiReady: true,
+        ...base,
         online: false,
         localAI: true,
-        onDeviceSupported: true,
       })
     ).toEqual(["ai", "on-device"]);
   });
@@ -71,36 +112,20 @@ describe("resolveTranslationEngines", () => {
     expect(
       resolveTranslationEngines({
         preference: "ai",
-        aiReady: true,
+        ...base,
         online: false,
-        localAI: false,
-        onDeviceSupported: true,
       })
     ).toEqual(["ai"]);
     expect(
-      resolveTranslationEngines({
-        preference: "ai",
-        aiReady: false,
-        online: true,
-        localAI: false,
-        onDeviceSupported: true,
-      })
+      resolveTranslationEngines({ preference: "ai", ...base, aiReady: false })
     ).toEqual([]);
     expect(
-      resolveTranslationEngines({
-        preference: "on-device",
-        aiReady: true,
-        online: true,
-        localAI: false,
-        onDeviceSupported: true,
-      })
+      resolveTranslationEngines({ preference: "on-device", ...base })
     ).toEqual(["on-device"]);
     expect(
       resolveTranslationEngines({
         preference: "on-device",
-        aiReady: true,
-        online: true,
-        localAI: false,
+        ...base,
         onDeviceSupported: false,
       })
     ).toEqual([]);
@@ -110,6 +135,7 @@ describe("resolveTranslationEngines", () => {
     expect(
       resolveTranslationEngines({
         preference: "auto",
+        azureReady: false,
         aiReady: false,
         online: true,
         localAI: false,

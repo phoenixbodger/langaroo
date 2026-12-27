@@ -11,8 +11,15 @@ import { useSentencePhonetics } from "@/hooks/useSentencePhonetics";
 import { useSentenceTranslation } from "@/hooks/useSentenceTranslation";
 import { useTTS } from "@/hooks/useTTS";
 import { useHydrated } from "@/hooks/useHydrated";
-import { useVoices, voicesForLanguage } from "@/hooks/useVoices";
 import {
+  azureVoicesForLanguage,
+  useAzureVoices,
+  useVoices,
+  voicesForLanguage,
+  type VoiceOption,
+} from "@/hooks/useVoices";
+import {
+  DEFAULT_SETTINGS,
   DEFAULT_TRANSLATION_SOURCE,
   DEFAULT_TRANSLATION_TARGET,
   getLanguage,
@@ -22,7 +29,10 @@ import { createWord } from "@/lib/db/vocabulary";
 import { createVocabularyList, listVocabularyLists } from "@/lib/db/vocabulary";
 import { buildIdentityRuns } from "@/lib/phonetics";
 import { markdownToPlainText, splitSentences } from "@/lib/text";
+import { resolveAzureSpeechConfig } from "@/lib/tts/azure";
+import { resolveTTSEngine } from "@/lib/tts/engine";
 import { useSettingsStore } from "@/stores/settings-store";
+import { useSyncStore } from "@/stores/sync-store";
 import type {
   Article,
   PhoneticRun,
@@ -88,17 +98,52 @@ export function ReaderView({ article }: { article: Article }) {
 
   const { results } = useSentencePhonetics(sentences, article.language);
 
-  const voices = useVoices();
-  const languageVoices = useMemo(
-    () => voicesForLanguage(voices, language.ttsLang),
-    [voices, language.ttsLang]
+  const ttsEnginePreference = useSettingsStore(
+    (state) => state.ttsEngine ?? "auto"
   );
+  const azureSpeechSettings = useSettingsStore(
+    (state) => state.azureSpeech ?? DEFAULT_SETTINGS.azureSpeech
+  );
+  const online = useSyncStore((state) => state.online);
+  const azureSpeech = useMemo(
+    () => resolveAzureSpeechConfig(azureSpeechSettings),
+    [azureSpeechSettings]
+  );
+  const ttsBackend = resolveTTSEngine({
+    preference: ttsEnginePreference,
+    azureReady: Boolean(azureSpeech.key && azureSpeech.region),
+    online,
+    browserSupported:
+      typeof window !== "undefined" && "speechSynthesis" in window,
+  });
+
+  const browserVoices = useVoices();
+  const azureVoices = useAzureVoices(azureSpeechSettings, ttsBackend === "azure");
+  const languageVoices = useMemo<VoiceOption[]>(() => {
+    if (ttsBackend === "azure") {
+      return azureVoicesForLanguage(azureVoices, language.ttsLang).map(
+        (voice) => ({
+          id: voice.ShortName,
+          name: voice.DisplayName,
+          lang: voice.Locale,
+        })
+      );
+    }
+    return voicesForLanguage(browserVoices, language.ttsLang).map((voice) => ({
+      id: voice.voiceURI,
+      name: voice.name,
+      lang: voice.lang,
+    }));
+  }, [ttsBackend, azureVoices, browserVoices, language.ttsLang]);
 
   const tts = useTTS({
     lang: language.ttsLang,
     rate: ttsRate,
     pitch: ttsPitch,
     voiceURI,
+    backend: ttsBackend,
+    azure: azureSpeech,
+    onBackendError: (message) => toast.error(message),
   });
 
   // Word runs without phonetics — used until phonetics are ready
@@ -290,8 +335,9 @@ export function ReaderView({ article }: { article: Article }) {
 
       {!tts.supported && hydrated && (
         <p className="mt-3 rounded-md border border-dashed p-3 text-sm text-muted-foreground">
-          Speech synthesis is not available in this browser. You can still
-          read the text with phonetics below.
+          {ttsEnginePreference === "azure"
+            ? "Azure Speech is not available right now (check the key and region in Settings, or go online). You can still read the text with phonetics below."
+            : "Speech synthesis is not available in this browser. You can still read the text with phonetics below."}
         </p>
       )}
 
@@ -329,7 +375,9 @@ export function ReaderView({ article }: { article: Article }) {
           <p className="mt-2 text-xs text-muted-foreground">
             {translationEngineUsed === "on-device"
               ? "On-device translation"
-              : "AI translation"}
+              : translationEngineUsed === "azure"
+                ? "Azure Translator"
+                : "AI translation"}
           </p>
         )}
 
@@ -337,15 +385,17 @@ export function ReaderView({ article }: { article: Article }) {
         <p className="mt-3 rounded-md border border-dashed p-3 text-sm text-muted-foreground">
           {translationEngineChoice === "on-device"
             ? "On-device translation is not supported in this browser."
-            : translationEngineChoice === "auto"
-              ? "AI translation is not configured and on-device translation is not available in this browser."
-              : "AI translation is not configured."}{" "}
+            : translationEngineChoice === "azure"
+              ? "Azure Translator is not configured or you are offline."
+              : translationEngineChoice === "auto"
+                ? "No translation engine is available: add Azure Translator or an AI provider, or use a browser with on-device translation."
+                : "AI translation is not configured."}{" "}
           <Link href="/settings" className="underline">
             Open Settings
           </Link>{" "}
           {translationEngineChoice === "on-device"
-            ? "to choose another engine or add an AI provider"
-            : "to add an AI provider"}
+            ? "to choose another engine or add a translation provider"
+            : "to add a translation provider"}
           {canEditArticle ? (
             <>
               {" "}

@@ -1,4 +1,5 @@
-import type { AISettings } from "@/types";
+import { SHARED_AI_API_KEYS } from "@/lib/constants";
+import type { AIProvider, AISettings } from "@/types";
 
 export interface ChatCompletionMessage {
   role: "system" | "user" | "assistant";
@@ -26,6 +27,56 @@ export function isAIConfigured(settings: AISettings): boolean {
 }
 
 /**
+ * Base URL hostnames that may receive a shared key from the build. Only the
+ * Gemini endpoint is shared; OpenRouter and other providers use the user's
+ * own key.
+ */
+const SHARED_KEY_HOSTS: { host: string; provider: AIProvider }[] = [
+  { host: "generativelanguage.googleapis.com", provider: "google" },
+];
+
+/**
+ * The shared key built into the app for this endpoint, if any. The key is
+ * looked up by hostname so it is never sent to a custom or local endpoint.
+ */
+export function sharedApiKeyForEndpoint(
+  baseUrl: string,
+  sharedKeys: Partial<Record<AIProvider, string>> = SHARED_AI_API_KEYS
+): string {
+  try {
+    const host = new URL(baseUrl.trim()).hostname.toLowerCase();
+    const match = SHARED_KEY_HOSTS.find((entry) => entry.host === host);
+    return match ? sharedKeys[match.provider]?.trim() ?? "" : "";
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * The key sent with a request: a key entered in Settings always wins.
+ * Otherwise the shared key for that provider's endpoint is used.
+ */
+export function resolveApiKey(
+  settings: Pick<AISettings, "baseUrl" | "apiKey">,
+  sharedKeys: Partial<Record<AIProvider, string>> = SHARED_AI_API_KEYS
+): string {
+  const ownKey = settings.apiKey.trim();
+  if (ownKey) return ownKey;
+  return sharedApiKeyForEndpoint(settings.baseUrl, sharedKeys);
+}
+
+/** True when requests will use the shared key because no personal key is set */
+export function isUsingSharedApiKey(
+  settings: Pick<AISettings, "baseUrl" | "apiKey">,
+  sharedKeys: Partial<Record<AIProvider, string>> = SHARED_AI_API_KEYS
+): boolean {
+  return (
+    !settings.apiKey.trim() &&
+    Boolean(sharedApiKeyForEndpoint(settings.baseUrl, sharedKeys))
+  );
+}
+
+/**
  * Call an OpenAI-compatible /chat/completions endpoint with streaming.
  * Works with OpenAI, OpenRouter, Ollama and llama.cpp.
  */
@@ -48,8 +99,9 @@ export async function chatCompletion({
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
   };
-  if (settings.apiKey.trim()) {
-    headers.Authorization = `Bearer ${settings.apiKey.trim()}`;
+  const apiKey = resolveApiKey(settings);
+  if (apiKey) {
+    headers.Authorization = `Bearer ${apiKey}`;
   }
   if (baseUrl.includes("openrouter.ai")) {
     headers["X-Title"] = "Langaroo";

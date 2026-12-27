@@ -1,6 +1,6 @@
 import type { TranslationEngine } from "@/types";
 
-export type ResolvedTranslationEngine = "ai" | "on-device";
+export type ResolvedTranslationEngine = "azure" | "ai" | "on-device";
 
 /** True for localhost / private-network AI endpoints that work without internet */
 export function isLocalAIBaseUrl(baseUrl: string): boolean {
@@ -27,31 +27,34 @@ export function isLocalAIBaseUrl(baseUrl: string): boolean {
 
 /**
  * Return engines to try in order for the chosen preference.
- * "auto" uses AI when configured and reachable, then falls back to the
- * on-device translator (and vice versa when offline).
+ * "auto" prefers Azure Translator (cloud), then the AI provider, then the
+ * on-device translator. Cloud engines are skipped when offline; local AI
+ * endpoints and the on-device translator keep working offline.
  */
 export function resolveTranslationEngines({
   preference,
+  azureReady,
   aiReady,
   online,
   localAI,
   onDeviceSupported,
 }: {
   preference: TranslationEngine;
+  azureReady: boolean;
   aiReady: boolean;
   online: boolean;
   localAI: boolean;
   onDeviceSupported: boolean;
 }): ResolvedTranslationEngine[] {
+  const azure = azureReady && online;
+  if (preference === "azure") return azure ? ["azure"] : [];
   if (preference === "ai") return aiReady ? ["ai"] : [];
   if (preference === "on-device") {
     return onDeviceSupported ? ["on-device"] : [];
   }
-  if (aiReady && (online || localAI)) {
-    return onDeviceSupported ? ["ai", "on-device"] : ["ai"];
-  }
-  if (onDeviceSupported) {
-    return aiReady ? ["on-device", "ai"] : ["on-device"];
-  }
-  return aiReady ? ["ai"] : [];
+  const engines: ResolvedTranslationEngine[] = [];
+  if (azure) engines.push("azure");
+  if (aiReady && (online || localAI)) engines.push("ai");
+  if (onDeviceSupported) engines.push("on-device");
+  return engines;
 }

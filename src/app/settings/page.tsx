@@ -44,15 +44,21 @@ import {
 } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { useHydrated } from "@/hooks/useHydrated";
+import { isUsingSharedApiKey } from "@/lib/ai/client";
 import {
   AI_PROVIDERS,
   CHINESE_SCRIPTS,
   DEFAULT_AI_SETTINGS,
+  DEFAULT_AZURE_REGION,
+  DEFAULT_SETTINGS,
   DEFAULT_TRANSLATION_SOURCE,
   DEFAULT_TRANSLATION_TARGET,
+  SHARED_AZURE_SPEECH,
+  SHARED_AZURE_TRANSLATOR,
   TRANSLATION_ENGINES,
   TRANSLATION_SOURCES,
   TRANSLATION_TARGETS,
+  TTS_ENGINES,
 } from "@/lib/constants";
 import {
   downloadBackup,
@@ -70,6 +76,7 @@ import type {
   PhoneticsMode,
   TranslationEngine,
   TranslationSourceLanguage,
+  TTSEngine,
 } from "@/types";
 
 export default function SettingsPage() {
@@ -80,6 +87,18 @@ export default function SettingsPage() {
   const setTtsRate = useSettingsStore((state) => state.setTtsRate);
   const ttsPitch = useSettingsStore((state) => state.ttsPitch);
   const setTtsPitch = useSettingsStore((state) => state.setTtsPitch);
+  const ttsEngine = useSettingsStore((state) => state.ttsEngine ?? "auto");
+  const setTtsEngine = useSettingsStore((state) => state.setTtsEngine);
+  const azureSpeech = useSettingsStore(
+    (state) => state.azureSpeech ?? DEFAULT_SETTINGS.azureSpeech
+  );
+  const setAzureSpeech = useSettingsStore((state) => state.setAzureSpeech);
+  const azureTranslator = useSettingsStore(
+    (state) => state.azureTranslator ?? DEFAULT_SETTINGS.azureTranslator
+  );
+  const setAzureTranslator = useSettingsStore(
+    (state) => state.setAzureTranslator
+  );
   const phoneticsMode = useSettingsStore((state) => state.phoneticsMode);
   const setPhoneticsMode = useSettingsStore((state) => state.setPhoneticsMode);
   const chineseScript = useSettingsStore(
@@ -111,6 +130,8 @@ export default function SettingsPage() {
   const promptInstall = usePWAStore((state) => state.promptInstall);
 
   const [showKey, setShowKey] = useState(false);
+  const [showSpeechKey, setShowSpeechKey] = useState(false);
+  const [showTranslatorKey, setShowTranslatorKey] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   async function handleExport() {
@@ -161,6 +182,16 @@ export default function SettingsPage() {
     AI_PROVIDERS.find((provider) => provider.id === ai.provider) ??
     AI_PROVIDERS[0];
   const onDeviceSupported = isOnDeviceTranslatorSupported();
+  const usingSharedKey = isUsingSharedApiKey(ai);
+  const usingSharedSpeechKey =
+    !azureSpeech.key.trim() && Boolean(SHARED_AZURE_SPEECH.key);
+  const usingSharedTranslatorKey =
+    !azureTranslator.key.trim() && Boolean(SHARED_AZURE_TRANSLATOR.key);
+  const apiKeyPlaceholder = usingSharedKey
+    ? "Using shared key — enter to override"
+    : preset.requiresApiKey
+      ? "sk-…"
+      : "Not needed for local servers";
 
   function handleProviderChange(id: AIProvider) {
     const next = AI_PROVIDERS.find((provider) => provider.id === id);
@@ -238,11 +269,7 @@ export default function SettingsPage() {
                   onChange={(event) =>
                     setAISettings({ apiKey: event.target.value })
                   }
-                  placeholder={
-                    preset.requiresApiKey
-                      ? "sk-…"
-                      : "Not needed for local servers"
-                  }
+                  placeholder={apiKeyPlaceholder}
                   autoComplete="off"
                 />
                 <Button
@@ -260,8 +287,9 @@ export default function SettingsPage() {
                 </Button>
               </div>
               <p className="text-xs text-muted-foreground">
-                The key is kept in localStorage on this device and is sent only
-                to the endpoint above.
+                {usingSharedKey
+                  ? "This site ships a shared key for this provider, so AI features work without setup. Enter your own key to override it on this device — keys are kept in localStorage and sent only to the endpoint above."
+                  : "The key is kept in localStorage on this device and is sent only to the endpoint above."}
               </p>
             </div>
 
@@ -334,11 +362,94 @@ export default function SettingsPage() {
           <CardHeader>
             <CardTitle className="text-base">Speech</CardTitle>
             <CardDescription>
-              Default playback settings for the reader. The voice itself is
+              Default playback settings for the reader. Azure Speech uses a
+              cloud key and needs internet (it keeps word-by-word
+              highlighting); browser voices work offline. The voice itself is
               chosen per language in the reader toolbar.
             </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-5">
+            <div className="grid gap-2">
+              <Label htmlFor="tts-engine">Speech engine</Label>
+              <Select
+                value={ttsEngine}
+                onValueChange={(value) => setTtsEngine(value as TTSEngine)}
+              >
+                <SelectTrigger
+                  id="tts-engine"
+                  className="w-[260px]"
+                  aria-label="Speech engine"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {TTS_ENGINES.map((engine) => (
+                    <SelectItem key={engine.id} value={engine.id}>
+                      {engine.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="grid gap-2">
+              <Label htmlFor="azure-speech-key">Azure Speech key</Label>
+              <div className="flex gap-2">
+                <Input
+                  id="azure-speech-key"
+                  type={showSpeechKey ? "text" : "password"}
+                  value={azureSpeech.key}
+                  onChange={(event) =>
+                    setAzureSpeech({ key: event.target.value })
+                  }
+                  placeholder={
+                    usingSharedSpeechKey
+                      ? "Using shared key — enter to override"
+                      : "Azure Speech key"
+                  }
+                  autoComplete="off"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  aria-label={
+                    showSpeechKey
+                      ? "Hide Azure Speech key"
+                      : "Show Azure Speech key"
+                  }
+                  onClick={() => setShowSpeechKey((visible) => !visible)}
+                >
+                  {showSpeechKey ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {usingSharedSpeechKey
+                  ? "This site ships a shared Azure Speech key. Enter your own to override it on this device."
+                  : "Stored in localStorage on this device and sent only to Azure Speech."}
+              </p>
+            </div>
+
+            <div className="grid gap-2">
+              <Label htmlFor="azure-speech-region">Azure Speech region</Label>
+              <Input
+                id="azure-speech-region"
+                value={azureSpeech.region}
+                onChange={(event) =>
+                  setAzureSpeech({ region: event.target.value })
+                }
+                placeholder={DEFAULT_AZURE_REGION}
+              />
+              <p className="text-xs text-muted-foreground">
+                The Azure region of your Speech resource, e.g.{" "}
+                {DEFAULT_AZURE_REGION}.
+              </p>
+            </div>
+
             <div className="grid gap-2">
               <div className="flex items-center justify-between">
                 <Label htmlFor="tts-rate">Speech rate</Label>
@@ -442,8 +553,8 @@ export default function SettingsPage() {
             <CardDescription>
               The reader&apos;s translation and word-hover tooltips use this
               language pair. The source defaults to the article language; the
-              target defaults to English. Auto uses the AI provider above when
-              it is reachable and falls back to the browser&apos;s on-device
+              target defaults to English. Auto tries Azure Translator first,
+              then the AI provider above, then the browser&apos;s on-device
               translator. You can also add a manual translation when editing an
               article.
             </CardDescription>
@@ -524,6 +635,66 @@ export default function SettingsPage() {
                 {onDeviceSupported
                   ? "On-device translation is available in this browser. Its model is downloaded the first time you use a language pair while online, then it works offline."
                   : "On-device translation is not supported in this browser (Chrome only). AI translation still works when the provider is reachable."}
+              </p>
+            </div>
+
+            <div className="grid gap-2">
+              <Label htmlFor="azure-translator-key">Azure Translator key</Label>
+              <div className="flex gap-2">
+                <Input
+                  id="azure-translator-key"
+                  type={showTranslatorKey ? "text" : "password"}
+                  value={azureTranslator.key}
+                  onChange={(event) =>
+                    setAzureTranslator({ key: event.target.value })
+                  }
+                  placeholder={
+                    usingSharedTranslatorKey
+                      ? "Using shared key — enter to override"
+                      : "Azure Translator key"
+                  }
+                  autoComplete="off"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  aria-label={
+                    showTranslatorKey
+                      ? "Hide Azure Translator key"
+                      : "Show Azure Translator key"
+                  }
+                  onClick={() => setShowTranslatorKey((visible) => !visible)}
+                >
+                  {showTranslatorKey ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {usingSharedTranslatorKey
+                  ? "This site ships a shared Azure Translator key. Enter your own to override it on this device."
+                  : "Stored in localStorage on this device and sent only to Azure Translator."}
+              </p>
+            </div>
+
+            <div className="grid gap-2">
+              <Label htmlFor="azure-translator-region">
+                Azure Translator region
+              </Label>
+              <Input
+                id="azure-translator-region"
+                value={azureTranslator.region}
+                onChange={(event) =>
+                  setAzureTranslator({ region: event.target.value })
+                }
+                placeholder={DEFAULT_AZURE_REGION}
+              />
+              <p className="text-xs text-muted-foreground">
+                The Azure region of your Translator resource, e.g.{" "}
+                {DEFAULT_AZURE_REGION}.
               </p>
             </div>
           </CardContent>
@@ -625,9 +796,10 @@ export default function SettingsPage() {
                 <AlertDialogHeader>
                   <AlertDialogTitle>Reset all settings?</AlertDialogTitle>
                   <AlertDialogDescription>
-                    This resets the language, speech, phonetics, Chinese
-                    script, translation engine and AI configuration. Your
-                    articles, words and notes are kept.
+                    This resets the language, speech engine and voices,
+                    phonetics, Chinese script, translation engine, Azure keys
+                    and AI configuration. Your articles, words and notes are
+                    kept.
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>

@@ -6,12 +6,16 @@ import {
   buildTranslationMessages,
   parseTranslationResponse,
 } from "@/lib/ai/prompts";
-import { TRANSLATION_TARGETS } from "@/lib/constants";
+import { DEFAULT_SETTINGS, TRANSLATION_TARGETS } from "@/lib/constants";
 import {
   getCachedTranslations,
   setCachedTranslation,
   translationCacheKey,
 } from "@/lib/db/translation-cache";
+import {
+  resolveAzureTranslatorConfig,
+  translateWithAzure,
+} from "@/lib/translation/azure";
 import {
   isLocalAIBaseUrl,
   resolveTranslationEngines,
@@ -81,6 +85,12 @@ export function useSentenceTranslation({
   const translationEngine = useSettingsStore(
     (state) => state.translationEngine ?? "auto"
   );
+  const azureTranslator = useSettingsStore(
+    (state) => state.azureTranslator ?? DEFAULT_SETTINGS.azureTranslator
+  );
+  const chineseScript = useSettingsStore(
+    (state) => state.chineseScript ?? "original"
+  );
   const online = useSyncStore((state) => state.online);
   const [translations, setTranslations] = useState<
     Array<string | undefined> | null
@@ -107,16 +117,22 @@ export function useSentenceTranslation({
   const aiReady = isAIConfigured(aiSettings);
   const localAI = isLocalAIBaseUrl(aiSettings.baseUrl);
   const onDeviceSupported = isOnDeviceTranslatorSupported();
+  const azureConfig = useMemo(
+    () => resolveAzureTranslatorConfig(azureTranslator),
+    [azureTranslator]
+  );
+  const azureReady = Boolean(azureConfig.key && azureConfig.region);
   const engines = useMemo(
     () =>
       resolveTranslationEngines({
         preference: translationEngine,
+        azureReady,
         aiReady,
         online,
         localAI,
         onDeviceSupported,
       }),
-    [translationEngine, aiReady, online, localAI, onDeviceSupported]
+    [translationEngine, azureReady, aiReady, online, localAI, onDeviceSupported]
   );
 
   useEffect(() => {
@@ -208,16 +224,24 @@ export function useSentenceTranslation({
           setDownloadProgress(null);
           try {
             const translated =
-              candidate === "ai"
-                ? await translateWithAI(missingSentences, controller.signal)
-                : await translateOnDevice(missingSentences, {
+              candidate === "azure"
+                ? await translateWithAzure(missingSentences, {
                     source: language,
                     target,
+                    chineseScript,
+                    config: azureConfig,
                     signal: controller.signal,
-                    onProgress: (progress) => {
-                      if (!cancelled) setDownloadProgress(progress);
-                    },
-                  });
+                  })
+                : candidate === "ai"
+                  ? await translateWithAI(missingSentences, controller.signal)
+                  : await translateOnDevice(missingSentences, {
+                      source: language,
+                      target,
+                      signal: controller.signal,
+                      onProgress: (progress) => {
+                        if (!cancelled) setDownloadProgress(progress);
+                      },
+                    });
             if (cancelled) return;
             missing.forEach((item, index) => {
               const value = translated[index];
@@ -276,6 +300,8 @@ export function useSentenceTranslation({
     attempt,
     engines,
     aiSettings,
+    azureConfig,
+    chineseScript,
     language,
     target,
     targetLabel,

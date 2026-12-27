@@ -7,7 +7,9 @@ practice with grammar lessons, AI conversation and reading comprehension.
 
 Everything runs in the browser: **no backend**, data stays in IndexedDB, and AI
 features call an OpenAI-compatible endpoint the user configures
-(OpenAI, OpenRouter, local Ollama or llama.cpp).
+(Google Gemini, OpenAI, OpenRouter, local Ollama or llama.cpp). Speech and
+translation can use Azure Speech and Azure Translator, with the browser's
+built-in voices and on-device translator as offline fallbacks.
 
 ## Features
 
@@ -17,12 +19,13 @@ features call an OpenAI-compatible endpoint the user configures
   on the Articles page, review the detected titles and languages, then save
   (or open in the editor). Text is extracted on this device and never uploaded.
   An optional translation field can hold your own translation of the article.
-- **Reader** — plays the article aloud with the Web Speech API, highlights the
-  word being spoken, supports per-sentence playback, speed/voice selection,
-  and shows phonetics (inline or ruby) for all 12 languages. A translation
-  toggle shows each sentence translated into a target language with AI
-  (cached locally per sentence), the browser's built-in on-device translator
-  (Chrome), or uses the article's manual translation. The source language
+- **Reader** — plays the article aloud with the Web Speech API or Azure
+  Speech (neural voices, word-by-word highlighting), supports per-sentence
+  playback, speed/voice selection, and shows phonetics (inline or ruby) for
+  all 12 languages. A translation toggle shows each sentence translated into a
+  target language with Azure Translator or AI (cached locally per sentence),
+  the browser's built-in on-device translator (Chrome), or uses the article's
+  manual translation. The source language
   (defaults to the article language) and target language (defaults to English)
   are selectable in the reader toolbar and Settings. Hovering a word shows its
   translation in a tooltip; clicking a word opens the save dialog with the
@@ -104,7 +107,8 @@ Open **Settings → AI provider** and pick one:
 
 | Provider | Base URL | Notes |
 | --- | --- | --- |
-| OpenRouter | `https://openrouter.ai/api/v1` | API key required |
+| Google Gemini (default) | `https://generativelanguage.googleapis.com/v1beta/openai` | Google AI Studio key via the OpenAI-compatible endpoint; models like `gemini-helium` |
+| OpenRouter | `https://openrouter.ai/api/v1` | Bring your own OpenRouter key (not shared by this site) |
 | OpenAI | `https://api.openai.com/v1` | API key required |
 | Ollama | `http://localhost:11434/v1` | start with `OLLAMA_ORIGINS=* ollama serve` so the browser can call it |
 | llama.cpp | `http://localhost:8080/v1` | `llama-server` exposes the OpenAI-compatible endpoint |
@@ -112,6 +116,39 @@ Open **Settings → AI provider** and pick one:
 
 The key and endpoint are stored in `localStorage` on your device and only sent
 to that endpoint.
+
+The AI provider is used for grammar exercises, comprehension quizzes, tutor
+chat and the AI translation fallback. **Settings → Translation** chooses the
+translation engine (Auto tries Azure Translator, then the AI provider, then
+the on-device translator) and holds the Azure Translator key + region.
+**Settings → Speech** picks the speech engine (Auto uses Azure Speech when
+configured and online, otherwise the browser voices) and holds the Azure
+Speech key + region. Speech and Translator keys are independent.
+
+### Sharing keys with everyone
+
+Langaroo has no backend, so a key baked into the build is visible to every
+visitor in the deployed JavaScript bundle. To give every user working keys out
+of the box, set these repository secrets (**Settings → Secrets and variables →
+Actions**); the deploy workflow passes them to `npm run build`, which inlines
+them into the static export:
+
+| Secret / variable | Used for | Notes |
+| --- | --- | --- |
+| `NEXT_PUBLIC_GOOGLE_AI_API_KEY` | Lessons, chat, comprehension | Google AI Studio key; restrict it to the Generative Language API |
+| `NEXT_PUBLIC_AZURE_SPEECH_KEY` | Azure Speech (TTS) | Speech resource key; free tier is ~0.5M chars/month |
+| `NEXT_PUBLIC_AZURE_SPEECH_REGION` | Azure Speech region | `eastus` in the deploy workflow |
+| `NEXT_PUBLIC_AZURE_TRANSLATOR_KEY` | Azure Translator | Translator resource key; free tier is ~2M chars/month |
+| `NEXT_PUBLIC_AZURE_TRANSLATOR_REGION` | Azure Translator region | `eastus` in the deploy workflow |
+
+For local development put the same names in `.env.local` (gitignored). A key
+entered in Settings always wins over the shared key; the settings page shows
+when a shared key is in use. Shared keys are never written to `localStorage`,
+the shared AI key is only sent to `generativelanguage.googleapis.com`, and
+Azure keys are only sent to Azure Translation / Azure Speech. Other AI
+providers (OpenRouter, OpenAI, local Ollama/llama.cpp, custom) use the key the
+user enters in Settings. Azure keys cannot be spend-capped per key, so use
+dedicated resources and watch usage.
 
 ## Deploying to GitHub Pages
 
@@ -148,7 +185,8 @@ src/
     phonetics/             12 language providers + safe engine with identity fallback
     ai/                    OpenAI-compatible client, prompts, JSON parsing
     lessons/, references/  Built-in grammar lessons and reference content
-    pwa/, tts/, text.ts    Service worker, speech helpers, sentence/word segmentation
+    pwa/, tts/, text.ts    Service worker, speech (browser + Azure Speech SDK), sentence/word segmentation
+    translation/           Translation engine resolution, Azure Translator, on-device translator
   hooks/                   useArticles, useVocabulary, useReferences, useTTS, useVoices, …
   stores/                  Persisted settings, PWA install, connectivity/queue
   types/                   Shared TypeScript types
@@ -176,6 +214,15 @@ scripts/generate-icons.mjs       Regenerates the PNG PWA icons (npm run generate
   on-device translation uses the browser's built-in `Translator` API (Chrome,
   feature-detected): each language pair downloads its model once while online
   and then works offline.
+- Azure Translator and Azure Speech need network access. Azure Translator is
+  tried first in "Auto" translation when configured (a failed request falls
+  back to the AI provider, then the on-device translator); Azure Speech keeps
+  word-by-word highlighting through the Speech SDK and falls back to the
+  browser voices if a request fails. The Speech SDK (~566 KB minified) is
+  loaded on demand the first time Azure speech is used, so it does not slow
+  down the initial page load. Text sent to Azure Translator, Azure Speech or
+  an AI provider leaves the device; the browser voices and on-device translator
+  keep everything local.
 - Article import runs entirely in the browser. PDFs need a text layer (scanned
   PDFs are not OCR'd) and must not be password-protected; DRM-protected EPUBs
   are not supported. PDF words, lines and paragraphs are rebuilt from text

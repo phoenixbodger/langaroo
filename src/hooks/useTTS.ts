@@ -1,6 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  azureVoiceForLanguage,
+  buildAzureSsml,
+  loadSpeechSdk,
+  mapAzureWordBoundary,
+} from "@/lib/tts/azure";
+import type { ResolvedTTSEngine } from "@/lib/tts/engine";
 
 export type TTSStatus = "idle" | "speaking" | "paused";
 
@@ -17,15 +24,38 @@ interface UseTTSOptions {
   lang: string;
   rate: number;
   pitch: number;
+  /** Browser voice URI or Azure voice short name, depending on the backend */
   voiceURI?: string;
+  /** Backend chosen for this session; null disables speech */
+  backend: ResolvedTTSEngine | null;
+  /** Azure Speech key + region, used when the backend is "azure" */
+  azure?: { key: string; region: string } | null;
+  /** Called once when Azure Speech fails and the browser voices take over */
+  onBackendError?: (message: string) => void;
+}
+
+interface AzureSession {
+  synthesizer: import("microsoft-cognitiveservices-speech-sdk").SpeechSynthesizer;
+  speaker: import("microsoft-cognitiveservices-speech-sdk").SpeakerAudioDestination;
+  configKey: string;
+  cancelWait: (() => void) | null;
 }
 
 /**
- * Web Speech API controller that speaks a list of sentences one utterance at
- * a time and reports word boundary events so the UI can highlight the word
- * being spoken.
+ * Speech controller that speaks a list of sentences one at a time and reports
+ * word boundary events so the UI can highlight the word being spoken.
+ * Uses Azure Speech (SDK loaded on demand) or the browser's Web Speech API,
+ * falling back to the browser voices when Azure fails.
  */
-export function useTTS({ lang, rate, pitch, voiceURI }: UseTTSOptions) {
+export function useTTS({
+  lang,
+  rate,
+  pitch,
+  voiceURI,
+  backend,
+  azure,
+  onBackendError,
+}: UseTTSOptions) {
   const [status, setStatus] = useState<TTSStatus>("idle");
   const [highlight, setHighlight] = useState<TTSHighlight | null>(null);
   const [supported, setSupported] = useState(false);
@@ -33,23 +63,71 @@ export function useTTS({ lang, rate, pitch, voiceURI }: UseTTSOptions) {
   const sentencesRef = useRef<string[]>([]);
   const indexRef = useRef(0);
   const generationRef = useRef(0);
-  const settingsRef = useRef({ lang, rate, pitch, voiceURI });
+  const settingsRef = useRef({ lang, rate, pitch, voiceURI, backend, azure });
+  const browserSupportedRef = useRef(false);
+  const azureFailedRef = useRef(false);
+  const azureSessionRef = useRef<AzureSession | null>(null);
+  const onBackendErrorRef = useRef(onBackendError);
+  const lastBackendRef = useRef<ResolvedTTSEngine | null>(backend);
+
+  const disposeAzureSession = useCallback(() => {
+    const session = azureSessionRef.current;
+    azureSessionRef.current = null;
+    if (!session) return;
+    try {
+      session.cancelWait?.();
+    } catch {
+      // ignore
+    }
+    try {
+      session.speaker.pause();
+    } catch {
+      // ignore
+    }
+    try {
+      session.synthesizer.close();
+    } catch {
+      // ignore
+    }
+  }, []);
 
   useEffect(() => {
-    settingsRef.current = { lang, rate, pitch, voiceURI };
-  }, [lang, rate, pitch, voiceURI]);
+    settingsRef.current = { lang, rate, pitch, voiceURI, backend, azure };
+  }, [lang, rate, pitch, voiceURI, backend, azure]);
 
   useEffect(() => {
+    onBackendErrorRef.current = onBackendError;
+  }, [onBackendError]);
+
+  useEffect(() => {
+    if (lastBackendRef.current !== backend) {
+      lastBackendRef.current = backend;
+      azureFailedRef.current = false;
+      if (backend !== "azure") disposeAzureSession();
+    }
+  }, [backend, disposeAzureSession]);
+
+  useEffect(() => {
+    browserSupportedRef.current =
+      typeof window !== "undefined" && "speechSynthesis" in window;
     setSupported(
-      typeof window !== "undefined" && "speechSynthesis" in window
+      backend !== null && (backend !== "browser" || browserSupportedRef.current)
     );
     return () => {
       generationRef.current += 1;
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
       }
+      disposeAzureSession();
     };
-  }, []);
+  }, [backend, disposeAzureSession]);
+
+  // Warm the SDK so the first Play starts inside the click gesture
+  useEffect(() => {
+    if (backend === "azure") {
+      void loadSpeechSdk().catch(() => {});
+    }
+  }, [backend]);
 
   const finish = useCallback(() => {
     setStatus("idle");
@@ -57,8 +135,8 @@ export function useTTS({ lang, rate, pitch, voiceURI }: UseTTSOptions) {
     indexRef.current = 0;
   }, []);
 
-  const speakSentence = useCallback(
-    function speak(index: number) {
+  const speakBrowserSentence = useCallback(
+    function speakBrowserSentence(index: number) {
       const sentences = sentencesRef.current;
       if (index < 0 || index >= sentences.length) {
         finish();
@@ -105,7 +183,7 @@ export function useTTS({ lang, rate, pitch, voiceURI }: UseTTSOptions) {
         const next = indexRef.current + 1;
         if (next < sentencesRef.current.length) {
           setHighlight(null);
-          speak(next);
+          speakBrowserSentence(next);
         } else {
           finish();
         }
@@ -130,33 +208,178 @@ export function useTTS({ lang, rate, pitch, voiceURI }: UseTTSOptions) {
     [finish]
   );
 
+  const speakAzureSentence = useCallback(
+    async (index: number, generation: number) => {
+      const sentences = sentencesRef.current;
+      if (index < 0 || index >= sentences.length) {
+        finish();
+        return;
+      }
+      indexRef.current = index;
+      const text = sentences[index];
+      const current = settingsRef.current;
+      const config = current.azure;
+      if (!config?.key || !config.region) {
+        finish();
+        return;
+      }
+
+      try {
+        const sdk = await loadSpeechSdk();
+        if (generation !== generationRef.current) return;
+
+        const configKey = `${config.region}:${config.key}`;
+        let session = azureSessionRef.current;
+        if (!session || session.configKey !== configKey) {
+          disposeAzureSession();
+          const speechConfig = sdk.SpeechConfig.fromSubscription(
+            config.key,
+            config.region
+          );
+          const speaker = new sdk.SpeakerAudioDestination();
+          const synthesizer = new sdk.SpeechSynthesizer(
+            speechConfig,
+            sdk.AudioConfig.fromSpeakerOutput(speaker)
+          );
+          session = { synthesizer, speaker, configKey, cancelWait: null };
+          azureSessionRef.current = session;
+        }
+
+        const voice =
+          current.voiceURI?.trim() || azureVoiceForLanguage(current.lang);
+        const ssml = buildAzureSsml({
+          text,
+          lang: current.lang,
+          voice,
+          rate: current.rate,
+          pitch: current.pitch,
+        });
+
+        session.synthesizer.wordBoundary = (_sender, event) => {
+          if (generation !== generationRef.current) return;
+          const mapped = mapAzureWordBoundary(ssml, {
+            textOffset: event.textOffset,
+            wordLength: event.wordLength,
+            text: event.text,
+          });
+          if (mapped) setHighlight({ sentenceIndex: index, ...mapped });
+        };
+
+        setStatus("speaking");
+        setHighlight({ sentenceIndex: index, charStart: 0, charEnd: 0 });
+
+        const activeSession = session;
+        await new Promise<void>((resolve, reject) => {
+          activeSession.cancelWait = resolve;
+          activeSession.speaker.onAudioEnd = () => {
+            activeSession.cancelWait = null;
+            resolve();
+          };
+          activeSession.synthesizer.speakSsmlAsync(
+            ssml.ssml,
+            (result) => {
+              if (
+                result.reason === sdk.ResultReason.SynthesizingAudioCompleted
+              ) {
+                return;
+              }
+              const canceled = sdk.CancellationDetails.fromResult(result);
+              reject(
+                new Error(
+                  canceled.errorDetails || "Azure Speech synthesis failed."
+                )
+              );
+            },
+            (error) =>
+              reject(new Error(error || "Azure Speech synthesis failed."))
+          );
+        });
+
+        if (generation !== generationRef.current) return;
+        const next = indexRef.current + 1;
+        if (next < sentencesRef.current.length) {
+          setHighlight(null);
+          void speakAzureSentence(next, generation);
+        } else {
+          finish();
+        }
+      } catch (error) {
+        if (generation !== generationRef.current) return;
+        console.warn("[langaroo] Azure speech failed:", error);
+        azureFailedRef.current = true;
+        onBackendErrorRef.current?.(
+          "Azure Speech failed — using the browser voices instead."
+        );
+        if (browserSupportedRef.current) {
+          speakBrowserSentence(index);
+        } else {
+          finish();
+        }
+      }
+    },
+    [disposeAzureSession, finish, speakBrowserSentence]
+  );
+
   /** Start speaking from a sentence index (0 by default) */
   const speak = useCallback(
     (sentences: string[], fromIndex = 0) => {
-      if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-        return;
-      }
       generationRef.current += 1;
-      window.speechSynthesis.cancel();
+      const generation = generationRef.current;
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+      disposeAzureSession();
       sentencesRef.current = sentences;
       setHighlight(null);
-      speakSentence(fromIndex);
+      if (sentences.length === 0) {
+        finish();
+        return;
+      }
+
+      const requested = settingsRef.current.backend;
+      let effective: ResolvedTTSEngine | null = requested;
+      if (requested === "azure" && azureFailedRef.current) {
+        effective = browserSupportedRef.current ? "browser" : null;
+      }
+      if (effective === "browser" && !browserSupportedRef.current) {
+        effective = null;
+      }
+
+      if (effective === "azure") {
+        void speakAzureSentence(fromIndex, generation);
+      } else if (effective === "browser") {
+        speakBrowserSentence(fromIndex);
+      }
     },
-    [speakSentence]
+    [disposeAzureSession, finish, speakAzureSentence, speakBrowserSentence]
   );
 
+  const azureActive = () =>
+    settingsRef.current.backend === "azure" &&
+    !azureFailedRef.current &&
+    azureSessionRef.current !== null;
+
   const stop = useCallback(() => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-      return;
-    }
     generationRef.current += 1;
-    window.speechSynthesis.cancel();
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    disposeAzureSession();
     setStatus("idle");
     setHighlight(null);
     indexRef.current = 0;
-  }, []);
+  }, [disposeAzureSession]);
 
   const pause = useCallback(() => {
+    if (azureActive()) {
+      try {
+        azureSessionRef.current?.speaker.pause();
+      } catch {
+        // ignore
+      }
+      setStatus("paused");
+      return;
+    }
     if (typeof window === "undefined" || !("speechSynthesis" in window)) {
       return;
     }
@@ -165,6 +388,11 @@ export function useTTS({ lang, rate, pitch, voiceURI }: UseTTSOptions) {
   }, []);
 
   const resume = useCallback(() => {
+    if (azureActive()) {
+      azureSessionRef.current?.speaker.resume();
+      setStatus("speaking");
+      return;
+    }
     if (typeof window === "undefined" || !("speechSynthesis" in window)) {
       return;
     }

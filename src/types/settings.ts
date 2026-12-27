@@ -13,6 +13,7 @@ export type PhoneticsMode = "off" | "inline" | "ruby";
 export type ChineseScript = "original" | "simplified" | "traditional";
 
 export type AIProvider =
+  | "google"
   | "openai"
   | "openrouter"
   | "ollama"
@@ -28,6 +29,15 @@ export interface AISettings {
   temperature: number;
 }
 
+/** Which speech synthesis backend the reader and vocabulary should use */
+export type TTSEngine = "auto" | "browser" | "azure";
+
+/** Key + region for an Azure AI service (Speech or Translator) */
+export interface AzureServiceConfig {
+  key: string;
+  region: string;
+}
+
 export interface AppSettings {
   activeLanguage: LanguageCode;
   /** Speech rate, 0.5 – 2.0 */
@@ -36,6 +46,12 @@ export interface AppSettings {
   ttsPitch: number;
   /** Preferred voice URI per language code */
   ttsVoiceByLang: Partial<Record<LanguageCode, string>>;
+  /** Speech engine: browser voices, Azure Speech, or automatic */
+  ttsEngine: TTSEngine;
+  /** Azure Speech key and region (empty falls back to the shared key) */
+  azureSpeech: AzureServiceConfig;
+  /** Azure Translator key and region (empty falls back to the shared key) */
+  azureTranslator: AzureServiceConfig;
   phoneticsMode: PhoneticsMode;
   /** Show sentence translations in the reader */
   showTranslation: boolean;
