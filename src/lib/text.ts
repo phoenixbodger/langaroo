@@ -41,8 +41,16 @@ const SENTENCE_TERMINATORS = new Set([
 const CJK_TERMINATORS = new Set(["。", "！", "？"]);
 
 /**
+ * Chunks without any letter or number (punctuation-only lines such as "……" or
+ * divider symbols) are not sentences: speech synthesis returns no audio for
+ * them, so they are skipped entirely.
+ */
+const SPEAKABLE_CONTENT = /[\p{L}\p{N}]/u;
+
+/**
  * Split text into sentence-like chunks for speech synthesis and display.
  * Line breaks always start a new chunk, which keeps TTS utterances short.
+ * Chunks with nothing speakable are dropped.
  */
 export function splitSentences(text: string): string[] {
   const sentences: string[] = [];
@@ -67,12 +75,12 @@ export function splitSentences(text: string): string[] {
           next === "”");
       if (atBoundary) {
         const chunk = current.trim();
-        if (chunk) sentences.push(chunk);
+        if (chunk && SPEAKABLE_CONTENT.test(chunk)) sentences.push(chunk);
         current = "";
       }
     }
     const rest = current.trim();
-    if (rest) sentences.push(rest);
+    if (rest && SPEAKABLE_CONTENT.test(rest)) sentences.push(rest);
   }
 
   return sentences;

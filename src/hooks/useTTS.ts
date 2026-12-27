@@ -55,6 +55,19 @@ interface AzurePrefetch {
   promise: Promise<AzureClip | null>;
 }
 
+/**
+ * Azure reported "synthesis completed" but returned no audio bytes. This
+ * happens for sentences with nothing pronounceable (and occasionally as a
+ * transient service hiccup), so the sentence is skipped instead of abandoning
+ * Azure Speech for the rest of the article.
+ */
+class AzureNoAudioError extends Error {
+  constructor() {
+    super("Azure Speech returned no audio.");
+    this.name = "AzureNoAudioError";
+  }
+}
+
 /** Playback state for the sentence currently being spoken */
 interface AzureSession {
   cancelWait: (() => void) | null;
@@ -89,6 +102,7 @@ export function useTTS({
   const azureFailedRef = useRef(false);
   const azureSessionRef = useRef<AzureSession | null>(null);
   const azurePrefetchRef = useRef<AzurePrefetch | null>(null);
+  const noAudioStreakRef = useRef(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const onBackendErrorRef = useRef(onBackendError);
   const lastBackendRef = useRef<ResolvedTTSEngine | null>(backend);
@@ -255,7 +269,7 @@ export function useTTS({
     [finish]
   );
 
-  const synthesizeAzureSentence = useCallback(
+  const synthesizeAzureSentenceOnce = useCallback(
     async (index: number, generation: number): Promise<AzureClip | null> => {
       const sentences = sentencesRef.current;
       if (index < 0 || index >= sentences.length) return null;
@@ -355,7 +369,7 @@ export function useTTS({
 
         if (generation !== generationRef.current) return null;
         if (!output.audio || output.audio.byteLength === 0) {
-          throw new Error("Azure Speech returned no audio.");
+          throw new AzureNoAudioError();
         }
         return {
           url: URL.createObjectURL(
@@ -376,6 +390,21 @@ export function useTTS({
       }
     },
     []
+  );
+
+  const synthesizeAzureSentence = useCallback(
+    async (index: number, generation: number): Promise<AzureClip | null> => {
+      try {
+        return await synthesizeAzureSentenceOnce(index, generation);
+      } catch (error) {
+        if (!(error instanceof AzureNoAudioError)) throw error;
+        // Retry once: an empty response is often a transient service hiccup
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        if (generation !== generationRef.current) return null;
+        return await synthesizeAzureSentenceOnce(index, generation);
+      }
+    },
+    [synthesizeAzureSentenceOnce]
   );
 
   const speakAzureSentence = useCallback(
@@ -414,6 +443,7 @@ export function useTTS({
           finish();
           return;
         }
+        noAudioStreakRef.current = 0;
 
         // Synthesize the next sentence while this one plays so chaining has
         // no audible gap
@@ -512,6 +542,24 @@ export function useTTS({
       } catch (error) {
         if (generation !== generationRef.current) return;
         disposeAzureSession();
+        if (error instanceof AzureNoAudioError) {
+          noAudioStreakRef.current += 1;
+          if (noAudioStreakRef.current < 3) {
+            // Likely nothing pronounceable in this sentence: skip it and
+            // keep reading the rest with Azure Speech.
+            console.warn(
+              `[langaroo] Skipping sentence ${index + 1}: no Azure audio returned.`
+            );
+            const next = indexRef.current + 1;
+            if (next < sentencesRef.current.length) {
+              setHighlight(null);
+              void speakAzureSentence(next, generation);
+            } else {
+              finish();
+            }
+            return;
+          }
+        }
         console.warn("[langaroo] Azure speech failed:", error);
         azureFailedRef.current = true;
         const detail = error instanceof Error ? error.message : "";
@@ -541,6 +589,7 @@ export function useTTS({
     (sentences: string[], fromIndex = 0) => {
       generationRef.current += 1;
       const generation = generationRef.current;
+      noAudioStreakRef.current = 0;
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
       }
@@ -584,6 +633,7 @@ export function useTTS({
 
   const stop = useCallback(() => {
     generationRef.current += 1;
+    noAudioStreakRef.current = 0;
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
     }

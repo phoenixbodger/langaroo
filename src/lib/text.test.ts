@@ -44,6 +44,14 @@ describe("splitSentences", () => {
     expect(splitSentences("Title\nBody text")).toEqual(["Title", "Body text"]);
   });
 
+  it("skips chunks without any speakable content", () => {
+    expect(splitSentences("你好。\n……\n★ ★\nHola!")).toEqual([
+      "你好。",
+      "Hola!",
+    ]);
+    expect(splitSentences("……\n—\n***")).toEqual([]);
+  });
+
   it("returns an empty array for blank input", () => {
     expect(splitSentences("   \n  ")).toEqual([]);
   });
