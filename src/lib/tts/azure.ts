@@ -239,6 +239,56 @@ export function mapAzureWordBoundary(
   return { charStart, charEnd };
 }
 
+/** Azure audio offsets and durations are reported in ticks (100 nanoseconds) */
+export function azureTicksToSeconds(ticks: number): number {
+  return ticks / 10_000_000;
+}
+
+export interface AzureHighlightEvent {
+  /** Word start time in the synthesized audio, in seconds */
+  timeSeconds: number;
+  /** Start offset of the word inside the sentence */
+  charStart: number;
+  /** End offset (exclusive) */
+  charEnd: number;
+}
+
+/**
+ * Order word boundary events by their position in the audio. Azure fires the
+ * events while the audio is being synthesized, ahead of playback, so the UI
+ * needs this timeline to highlight the word at the current playback time.
+ */
+export function buildAzureHighlightTimeline(
+  events: AzureHighlightEvent[]
+): AzureHighlightEvent[] {
+  return events
+    .filter((event) => event.charEnd > event.charStart)
+    .map((event) => ({
+      timeSeconds: Math.max(0, event.timeSeconds),
+      charStart: event.charStart,
+      charEnd: event.charEnd,
+    }))
+    .sort((a, b) => a.timeSeconds - b.timeSeconds);
+}
+
+/**
+ * Return the word being spoken at `seconds` in the synthesized audio, or null
+ * before the first word. A word stays highlighted until the next one starts.
+ */
+export function highlightAtTime(
+  timeline: AzureHighlightEvent[],
+  seconds: number
+): { charStart: number; charEnd: number } | null {
+  if (timeline.length === 0 || !Number.isFinite(seconds)) return null;
+  let active: AzureHighlightEvent | null = null;
+  for (const entry of timeline) {
+    if (entry.timeSeconds <= seconds) active = entry;
+    else break;
+  }
+  if (!active) return null;
+  return { charStart: active.charStart, charEnd: active.charEnd };
+}
+
 const voiceCache = new Map<string, AzureVoice[]>();
 
 /** Fetch the neural voices for a region (cached per key + region) */

@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   azurePitchPercent,
   azureRatePercent,
+  azureTicksToSeconds,
   azureVoiceForLanguage,
+  buildAzureHighlightTimeline,
   buildAzureSsml,
   escapeXml,
+  highlightAtTime,
   isAzureVoiceShortName,
   mapAzureWordBoundary,
   resolveAzureSpeechConfig,
@@ -119,6 +122,49 @@ describe("mapAzureWordBoundary", () => {
     expect(
       mapAzureWordBoundary(info, { textOffset: 999, wordLength: 4 })
     ).toBeNull();
+  });
+});
+
+describe("azure highlight timeline", () => {
+  it("converts 100-nanosecond ticks to seconds", () => {
+    expect(azureTicksToSeconds(0)).toBe(0);
+    expect(azureTicksToSeconds(10_000_000)).toBe(1);
+    expect(azureTicksToSeconds(2_500_000)).toBe(0.25);
+  });
+
+  it("sorts boundary events by audio time and drops empty ranges", () => {
+    const timeline = buildAzureHighlightTimeline([
+      { timeSeconds: 1.2, charStart: 6, charEnd: 11 },
+      { timeSeconds: 0.4, charStart: 0, charEnd: 5 },
+      { timeSeconds: 0.9, charStart: 3, charEnd: 3 },
+      { timeSeconds: -1, charStart: 5, charEnd: 6 },
+    ]);
+    expect(timeline).toEqual([
+      { timeSeconds: 0, charStart: 5, charEnd: 6 },
+      { timeSeconds: 0.4, charStart: 0, charEnd: 5 },
+      { timeSeconds: 1.2, charStart: 6, charEnd: 11 },
+    ]);
+  });
+
+  it("finds the word at a playback position and holds it until the next", () => {
+    const timeline = buildAzureHighlightTimeline([
+      { timeSeconds: 0.5, charStart: 0, charEnd: 4 },
+      { timeSeconds: 1.5, charStart: 5, charEnd: 10 },
+    ]);
+    expect(highlightAtTime(timeline, 0)).toBeNull();
+    expect(highlightAtTime(timeline, 0.49)).toBeNull();
+    expect(highlightAtTime(timeline, 0.5)).toEqual({ charStart: 0, charEnd: 4 });
+    expect(highlightAtTime(timeline, 1.49)).toEqual({ charStart: 0, charEnd: 4 });
+    expect(highlightAtTime(timeline, 1.5)).toEqual({
+      charStart: 5,
+      charEnd: 10,
+    });
+    expect(highlightAtTime(timeline, 99)).toEqual({
+      charStart: 5,
+      charEnd: 10,
+    });
+    expect(highlightAtTime([], 1)).toBeNull();
+    expect(highlightAtTime(timeline, Number.NaN)).toBeNull();
   });
 });
 
