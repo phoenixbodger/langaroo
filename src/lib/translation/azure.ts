@@ -1,4 +1,4 @@
-import { DEFAULT_AZURE_REGION, SHARED_AZURE_TRANSLATOR } from "@/lib/constants";
+import { SHARED_AZURE_TRANSLATOR } from "@/lib/constants";
 import type { AzureServiceConfig, ChineseScript } from "@/types";
 
 /** Azure Translator v3 text translation endpoint (global host, region in a header) */
@@ -11,33 +11,50 @@ export const AZURE_MAX_CHARS_PER_REQUEST = 20000;
 export const AZURE_MAX_TEXTS_PER_REQUEST = 40;
 
 export class AzureTranslationError extends Error {
-  constructor(message: string) {
+  /** HTTP status of the failed Azure response, when there was one */
+  readonly status?: number;
+  /** Azure error code from the response body, e.g. "401000" or "403001" */
+  readonly code?: string;
+
+  constructor(
+    message: string,
+    options: { status?: number; code?: string } = {}
+  ) {
     super(message);
     this.name = "AzureTranslationError";
+    this.status = options.status;
+    this.code = options.code;
   }
 }
 
 /**
  * Resolve the Azure Translator key and region: a value entered in Settings
- * wins, otherwise the shared key built into the app is used.
+ * wins, otherwise the shared values built into the app are used. The region
+ * is optional for a global Translator resource (see isGlobalAzureRegion).
  */
 export function resolveAzureTranslatorConfig(
   settings?: AzureServiceConfig
 ): AzureServiceConfig {
   const key = settings?.key.trim() || SHARED_AZURE_TRANSLATOR.key;
-  const region =
-    settings?.region.trim() ||
-    SHARED_AZURE_TRANSLATOR.region ||
-    DEFAULT_AZURE_REGION;
+  const region = settings?.region.trim() || SHARED_AZURE_TRANSLATOR.region;
   return { key, region };
 }
 
-/** True when a key and region are available (personal or shared) */
+/** True when a key is available (personal or shared); region is optional */
 export function isAzureTranslatorConfigured(
   settings?: AzureServiceConfig
 ): boolean {
-  const { key, region } = resolveAzureTranslatorConfig(settings);
-  return Boolean(key && region);
+  return Boolean(resolveAzureTranslatorConfig(settings).key);
+}
+
+/**
+ * True for a global Translator resource (or no region set): the
+ * Ocp-Apim-Subscription-Region header must be omitted for those. Regional
+ * resources require the header to match the resource's own region.
+ */
+export function isGlobalAzureRegion(region: string | undefined): boolean {
+  const value = region?.trim().toLowerCase() ?? "";
+  return value === "" || value === "global";
 }
 
 /**
@@ -78,29 +95,83 @@ export function chunkTextsForAzure(texts: string[]): string[][] {
   return chunks;
 }
 
+interface AzureErrorPayload {
+  error?: { code?: number | string; message?: string };
+}
+
+function parseAzureErrorDetail(detail: string): {
+  code?: string;
+  message?: string;
+} {
+  if (!detail.trim()) return {};
+  try {
+    const parsed = JSON.parse(detail) as AzureErrorPayload;
+    const code = parsed.error?.code;
+    const message = parsed.error?.message;
+    return {
+      code: code === undefined ? undefined : String(code),
+      message: typeof message === "string" ? message : undefined,
+    };
+  } catch {
+    return {};
+  }
+}
+
 function azureTranslationError(
   status: number,
   statusText: string,
   detail: string
 ): AzureTranslationError {
+  const { code, message } = parseAzureErrorDetail(detail);
+  const options = { status, code };
+  const parts = [code, message?.slice(0, 160)].filter(
+    (part): part is string => Boolean(part)
+  );
+  const raw = detail.trim().slice(0, 200);
+  const suffix =
+    parts.length > 0 ? ` (${parts.join(": ")})` : raw ? ` ${raw}` : "";
+
   if (status === 401 || status === 403) {
+    const quotaExceeded =
+      status === 403 && (code === "403001" || /quota/i.test(message ?? ""));
+    if (quotaExceeded) {
+      return new AzureTranslationError(
+        `Azure Translator free quota exceeded. Try again later or choose another translation engine in Settings.${suffix}`,
+        options
+      );
+    }
     return new AzureTranslationError(
-      "Azure Translator rejected the key or region. Check the Azure Translator key and region in Settings."
+      `Azure Translator rejected the key or region. Check that the key and region match the Translator resource in Settings.${suffix}`,
+      options
     );
   }
   if (status === 429) {
     return new AzureTranslationError(
-      "Azure Translator rate limit reached. Try again in a moment."
+      `Azure Translator rate limit reached. Try again in a moment.${suffix}`,
+      options
     );
   }
   if (status === 413) {
     return new AzureTranslationError(
-      "The text is too long for Azure Translator."
+      "The text is too long for Azure Translator.",
+      options
     );
   }
-  const suffix = detail ? ` ${detail.slice(0, 200)}` : "";
   return new AzureTranslationError(
-    `Azure Translator request failed (${status} ${statusText}).${suffix}`
+    `Azure Translator request failed (${status} ${statusText}).${suffix}`,
+    options
+  );
+}
+
+/**
+ * True when Azure Translator cannot be used right now: rejected credentials,
+ * exhausted free quota, or rate limiting. Callers use this to stop sending
+ * requests to Azure for the rest of the session.
+ */
+export function isAzureTranslationUnavailable(error: unknown): boolean {
+  return (
+    error instanceof AzureTranslationError &&
+    (error.status === 401 || error.status === 403 || error.status === 429)
   );
 }
 
@@ -126,10 +197,20 @@ export async function translateWithAzure(
 ): Promise<string[]> {
   if (texts.length === 0) return [];
   const { key, region } = options.config;
-  if (!key || !region) {
+  if (!key) {
     throw new AzureTranslationError(
-      "Azure Translator is not configured. Add the Azure Translator key and region in Settings."
+      "Azure Translator is not configured. Add the Azure Translator key in Settings."
     );
+  }
+
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "Ocp-Apim-Subscription-Key": key,
+  };
+  // Global resources do not take a region header; regional ones must match
+  // the resource's own region or Azure answers 401.
+  if (!isGlobalAzureRegion(region)) {
+    headers["Ocp-Apim-Subscription-Region"] = region.trim();
   }
 
   const url = new URL(AZURE_TRANSLATOR_URL);
@@ -151,11 +232,7 @@ export async function translateWithAzure(
     try {
       response = await fetch(url, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Ocp-Apim-Subscription-Key": key,
-          "Ocp-Apim-Subscription-Region": region,
-        },
+        headers,
         body: JSON.stringify(chunk.map((Text) => ({ Text }))),
         signal: options.signal,
       });

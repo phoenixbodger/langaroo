@@ -6,9 +6,12 @@ import {
   Download,
   Eye,
   EyeOff,
+  Languages,
+  Loader2,
   RotateCcw,
   Settings,
   Upload,
+  Volume2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -68,6 +71,11 @@ import {
 import { clearPhoneticsCache } from "@/lib/db/phonetics-cache";
 import { clearTranslationCache } from "@/lib/db/translation-cache";
 import { isOnDeviceTranslatorSupported } from "@/lib/translation/on-device";
+import {
+  resolveAzureTranslatorConfig,
+  translateWithAzure,
+} from "@/lib/translation/azure";
+import { fetchAzureVoices, resolveAzureSpeechConfig } from "@/lib/tts/azure";
 import { usePWAStore } from "@/stores/pwa-store";
 import { useSettingsStore } from "@/stores/settings-store";
 import type {
@@ -132,7 +140,47 @@ export default function SettingsPage() {
   const [showKey, setShowKey] = useState(false);
   const [showSpeechKey, setShowSpeechKey] = useState(false);
   const [showTranslatorKey, setShowTranslatorKey] = useState(false);
+  const [testingSpeech, setTestingSpeech] = useState(false);
+  const [testingTranslator, setTestingTranslator] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  async function handleTestSpeech() {
+    setTestingSpeech(true);
+    try {
+      const voices = await fetchAzureVoices(resolveAzureSpeechConfig(azureSpeech));
+      if (voices.length === 0) {
+        throw new Error("Azure Speech returned no voices for this region.");
+      }
+      toast.success(`Azure Speech works (${voices.length} voices available)`);
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Azure Speech test failed."
+      );
+    } finally {
+      setTestingSpeech(false);
+    }
+  }
+
+  async function handleTestTranslator() {
+    setTestingTranslator(true);
+    try {
+      const config = resolveAzureTranslatorConfig(azureTranslator);
+      const target = translationTarget === "en" ? "es" : translationTarget;
+      const [translated] = await translateWithAzure(["Hello"], {
+        source: "en",
+        target,
+        chineseScript,
+        config,
+      });
+      toast.success(`Azure Translator works: “Hello” → “${translated}”`);
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Azure Translator test failed."
+      );
+    } finally {
+      setTestingTranslator(false);
+    }
+  }
 
   async function handleExport() {
     try {
@@ -430,7 +478,9 @@ export default function SettingsPage() {
               <p className="text-xs text-muted-foreground">
                 {usingSharedSpeechKey
                   ? "This site ships a shared Azure Speech key. Enter your own to override it on this device."
-                  : "Stored in localStorage on this device and sent only to Azure Speech."}
+                  : SHARED_AZURE_SPEECH.key
+                    ? "Your own key overrides the shared Azure Speech key on this device. Clear it to use the shared key again."
+                    : "Stored in localStorage on this device and sent only to Azure Speech."}
               </p>
             </div>
 
@@ -446,8 +496,36 @@ export default function SettingsPage() {
               />
               <p className="text-xs text-muted-foreground">
                 The Azure region of your Speech resource, e.g.{" "}
-                {DEFAULT_AZURE_REGION}.
+                {DEFAULT_AZURE_REGION}. It must match the resource&apos;s
+                Location in Azure.
               </p>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => void handleTestSpeech()}
+                disabled={testingSpeech}
+              >
+                {testingSpeech ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Volume2 className="h-4 w-4" />
+                )}
+                Test Azure Speech
+              </Button>
+              {(azureSpeech.key.trim() || azureSpeech.region.trim()) && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setAzureSpeech({ key: "", region: "" })}
+                >
+                  Clear my Speech settings
+                </Button>
+              )}
             </div>
 
             <div className="grid gap-2">
@@ -676,7 +754,9 @@ export default function SettingsPage() {
               <p className="text-xs text-muted-foreground">
                 {usingSharedTranslatorKey
                   ? "This site ships a shared Azure Translator key. Enter your own to override it on this device."
-                  : "Stored in localStorage on this device and sent only to Azure Translator."}
+                  : SHARED_AZURE_TRANSLATOR.key
+                    ? "Your own key overrides the shared Azure Translator key on this device. Clear it to use the shared key again."
+                    : "Stored in localStorage on this device and sent only to Azure Translator."}
               </p>
             </div>
 
@@ -690,12 +770,41 @@ export default function SettingsPage() {
                 onChange={(event) =>
                   setAzureTranslator({ region: event.target.value })
                 }
-                placeholder={DEFAULT_AZURE_REGION}
+                placeholder="canadaeast"
               />
               <p className="text-xs text-muted-foreground">
-                The Azure region of your Translator resource, e.g.{" "}
-                {DEFAULT_AZURE_REGION}.
+                The Azure region (Location) of your Translator resource, e.g.{" "}
+                {DEFAULT_AZURE_REGION} or canadaeast. It must match the key&apos;s
+                resource; leave empty for a global Translator resource.
               </p>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => void handleTestTranslator()}
+                disabled={testingTranslator}
+              >
+                {testingTranslator ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Languages className="h-4 w-4" />
+                )}
+                Test Azure Translator
+              </Button>
+              {(azureTranslator.key.trim() ||
+                azureTranslator.region.trim()) && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setAzureTranslator({ key: "", region: "" })}
+                >
+                  Clear my Translator settings
+                </Button>
+              )}
             </div>
           </CardContent>
         </Card>

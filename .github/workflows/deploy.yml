@@ -37,7 +37,7 @@ jobs:
           NEXT_PUBLIC_AZURE_SPEECH_KEY: ${{ secrets.NEXT_PUBLIC_AZURE_SPEECH_KEY }}
           NEXT_PUBLIC_AZURE_SPEECH_REGION: eastus
           NEXT_PUBLIC_AZURE_TRANSLATOR_KEY: ${{ secrets.NEXT_PUBLIC_AZURE_TRANSLATOR_KEY }}
-          NEXT_PUBLIC_AZURE_TRANSLATOR_REGION: eastus
+          NEXT_PUBLIC_AZURE_TRANSLATOR_REGION: ${{ vars.NEXT_PUBLIC_AZURE_TRANSLATOR_REGION || 'canadaeast' }}
         run: npm run build
 
       - name: Ensure service worker is in export

@@ -142,7 +142,19 @@ them into the static export:
 | `NEXT_PUBLIC_AZURE_SPEECH_KEY` | Azure Speech (TTS) | Speech resource key; free tier is ~0.5M chars/month |
 | `NEXT_PUBLIC_AZURE_SPEECH_REGION` | Azure Speech region | `eastus` in the deploy workflow |
 | `NEXT_PUBLIC_AZURE_TRANSLATOR_KEY` | Azure Translator | Translator resource key; free tier is ~2M chars/month |
-| `NEXT_PUBLIC_AZURE_TRANSLATOR_REGION` | Azure Translator region | `eastus` in the deploy workflow |
+| `NEXT_PUBLIC_AZURE_TRANSLATOR_REGION` | Azure Translator region | `canadaeast` by default in the deploy workflow; override with a repository variable |
+
+The Azure region must match the resource's **Location** in the Azure portal. A
+regional Translator key sent with another region's header (for example `eastus`
+for a `canadaeast` resource) fails with `401 Unauthorized`. For a global
+Translator resource leave the region empty (or `global`); the
+`Ocp-Apim-Subscription-Region` header is then omitted. **Settings →
+Translation** has a **Test Azure Translator** button (and **Settings → Speech**
+a **Test Azure Speech** button) that shows the exact Azure error, plus a
+**Clear** button to drop a personal key and fall back to the shared one.
+Because `NEXT_PUBLIC_*` values are inlined at build time, changing a secret or
+variable requires a new deploy run, and the service worker may need a reload
+to pick up the new bundle.
 
 For local development put the same names in `.env.local` (gitignored). A key
 entered in Settings always wins over the shared key; the settings page shows

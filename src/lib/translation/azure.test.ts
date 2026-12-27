@@ -4,6 +4,9 @@ import {
   AzureTranslationError,
   azureLanguageCode,
   chunkTextsForAzure,
+  isAzureTranslationUnavailable,
+  isAzureTranslatorConfigured,
+  isGlobalAzureRegion,
   resolveAzureTranslatorConfig,
   translateWithAzure,
 } from "./azure";
@@ -120,7 +123,7 @@ describe("translateWithAzure", () => {
     ).rejects.toThrow(/rejected the key or region/);
   });
 
-  it("requires a key and region", async () => {
+  it("requires a key but accepts a global resource without a region", async () => {
     await expect(
       translateWithAzure(["Hola"], {
         source: "es",
@@ -128,6 +131,146 @@ describe("translateWithAzure", () => {
         config: { key: "", region: "" },
       })
     ).rejects.toBeInstanceOf(AzureTranslationError);
+
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify([{ translations: [{ text: "Hello" }] }]), {
+          status: 200,
+        })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    await translateWithAzure(["Hola"], {
+      source: "es",
+      target: "en",
+      config: { key: "k", region: "global" },
+    });
+    const [, init] = fetchMock.mock.calls[0] as unknown as [
+      URL,
+      RequestInit,
+    ];
+    const headers = init.headers as Record<string, string>;
+    expect(headers["Ocp-Apim-Subscription-Key"]).toBe("k");
+    expect(headers["Ocp-Apim-Subscription-Region"]).toBeUndefined();
+  });
+
+  it("omits the region header when no region is set", async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify([{ translations: [{ text: "Hello" }] }]), {
+          status: 200,
+        })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    await translateWithAzure(["Hola"], {
+      source: "es",
+      target: "en",
+      config: { key: "k", region: "" },
+    });
+    const [, init] = fetchMock.mock.calls[0] as unknown as [
+      URL,
+      RequestInit,
+    ];
+    const headers = init.headers as Record<string, string>;
+    expect(headers["Ocp-Apim-Subscription-Region"]).toBeUndefined();
+  });
+
+  it("parses the Azure error body and flags unusable responses", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              error: {
+                code: 401000,
+                message:
+                  "The request is not authorized because credentials are missing or invalid.",
+              },
+            }),
+            { status: 401, statusText: "Unauthorized" }
+          )
+      )
+    );
+    const error = await translateWithAzure(["你好"], {
+      source: "zh",
+      target: "en",
+      config: { key: "k", region: "canadaeast" },
+    }).catch((caught) => caught);
+
+    expect(error).toBeInstanceOf(AzureTranslationError);
+    expect(error.message).toContain("401000");
+    expect(error.message).toContain("credentials are missing or invalid");
+    expect(error.status).toBe(401);
+    expect(error.code).toBe("401000");
+    expect(isAzureTranslationUnavailable(error)).toBe(true);
+  });
+
+  it("reports an exhausted free quota separately", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              error: {
+                code: 403001,
+                message:
+                  "The operation is not allowed because the subscription has exceeded its free quota.",
+              },
+            }),
+            { status: 403, statusText: "Forbidden" }
+          )
+      )
+    );
+    const error = await translateWithAzure(["Hola"], {
+      source: "es",
+      target: "en",
+      config: { key: "k", region: "canadaeast" },
+    }).catch((caught) => caught);
+
+    expect(error.message).toMatch(/quota exceeded/i);
+    expect(error.status).toBe(403);
+    expect(isAzureTranslationUnavailable(error)).toBe(true);
+  });
+
+  it("reports rate limiting", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              error: { code: 429001, message: "Too many requests." },
+            }),
+            { status: 429, statusText: "Too Many Requests" }
+          )
+      )
+    );
+    const error = await translateWithAzure(["Hola"], {
+      source: "es",
+      target: "en",
+      config: { key: "k", region: "canadaeast" },
+    }).catch((caught) => caught);
+
+    expect(error.message).toMatch(/rate limit/i);
+    expect(error.status).toBe(429);
+    expect(isAzureTranslationUnavailable(error)).toBe(true);
+  });
+
+  it("does not flag generic server errors as unavailable", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("boom", { status: 500 }))
+    );
+    const error = await translateWithAzure(["Hola"], {
+      source: "es",
+      target: "en",
+      config: { key: "k", region: "canadaeast" },
+    }).catch((caught) => caught);
+
+    expect(error.message).toMatch(/request failed \(500/);
+    expect(error.message).toContain("boom");
+    expect(isAzureTranslationUnavailable(error)).toBe(false);
   });
 
   it("rejects unexpected response shapes", async () => {
@@ -148,11 +291,30 @@ describe("translateWithAzure", () => {
 describe("resolveAzureTranslatorConfig", () => {
   it("prefers Settings values and falls back to the shared defaults", () => {
     expect(
-      resolveAzureTranslatorConfig({ key: " own ", region: " westeurope " })
-    ).toEqual({ key: "own", region: "westeurope" });
+      resolveAzureTranslatorConfig({ key: " own ", region: " canadaeast " })
+    ).toEqual({ key: "own", region: "canadaeast" });
+    // No shared key or region is configured in tests, so both stay empty
     expect(resolveAzureTranslatorConfig({ key: "", region: "" })).toEqual({
       key: "",
-      region: "eastus",
+      region: "",
     });
+  });
+
+  it("treats the region as optional", () => {
+    expect(isAzureTranslatorConfigured({ key: "k", region: "" })).toBe(true);
+    expect(isAzureTranslatorConfigured({ key: "", region: "eastus" })).toBe(
+      false
+    );
+  });
+});
+
+describe("isGlobalAzureRegion", () => {
+  it("accepts empty and global regions only", () => {
+    expect(isGlobalAzureRegion("")).toBe(true);
+    expect(isGlobalAzureRegion(undefined)).toBe(true);
+    expect(isGlobalAzureRegion("global")).toBe(true);
+    expect(isGlobalAzureRegion(" Global ")).toBe(true);
+    expect(isGlobalAzureRegion("eastus")).toBe(false);
+    expect(isGlobalAzureRegion("canadaeast")).toBe(false);
   });
 });

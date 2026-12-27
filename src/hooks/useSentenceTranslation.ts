@@ -13,6 +13,7 @@ import {
   translationCacheKey,
 } from "@/lib/db/translation-cache";
 import {
+  isAzureTranslationUnavailable,
   resolveAzureTranslatorConfig,
   translateWithAzure,
 } from "@/lib/translation/azure";
@@ -29,9 +30,20 @@ import {
 import { useSettingsStore } from "@/stores/settings-store";
 import { useSyncStore } from "@/stores/sync-store";
 import type { LanguageCode } from "@/types";
+import { simpleHash } from "@/lib/utils";
 
 /** Sentences per AI request — keeps prompts short and within context limits */
 const TRANSLATION_BATCH_SIZE = 40;
+
+/**
+ * Signature of the Azure Translator config that failed with an auth, quota or
+ * rate-limit error this session, plus the message to show if no fallback
+ * engine is available. "Auto" translation skips Azure while the current config
+ * matches it, so a rejected key does not cause a request for every sentence
+ * and hovered word. Cleared on retry or a config change.
+ */
+let azureUnavailableSignature: string | null = null;
+let azureUnavailableMessage: string | null = null;
 
 interface UseSentenceTranslationOptions {
   sentences: string[];
@@ -100,8 +112,20 @@ export function useSentenceTranslation({
   const [engine, setEngine] = useState<ResolvedTranslationEngine | null>(null);
   const [downloadProgress, setDownloadProgress] = useState<number | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [failedAzureSignature, setFailedAzureSignature] = useState<
+    string | null
+  >(azureUnavailableSignature);
+  const [failedAzureMessage, setFailedAzureMessage] = useState<string | null>(
+    azureUnavailableMessage
+  );
 
-  const retry = useCallback(() => setAttempt((count) => count + 1), []);
+  const retry = useCallback(() => {
+    azureUnavailableSignature = null;
+    azureUnavailableMessage = null;
+    setFailedAzureSignature(null);
+    setFailedAzureMessage(null);
+    setAttempt((count) => count + 1);
+  }, []);
 
   const key = useMemo(
     () => `${language}:${target}:${sentences.join("\u0001")}`,
@@ -121,7 +145,17 @@ export function useSentenceTranslation({
     () => resolveAzureTranslatorConfig(azureTranslator),
     [azureTranslator]
   );
-  const azureReady = Boolean(azureConfig.key && azureConfig.region);
+  // Changing the key or region clears a previous Azure failure
+  const azureSignature = useMemo(
+    () => `${azureConfig.region}:${simpleHash(azureConfig.key)}`,
+    [azureConfig]
+  );
+  // "Auto" stops trying Azure after an auth/quota/rate-limit error this
+  // session; the explicit "Azure" choice still reports the real error.
+  const azureBlocked =
+    translationEngine === "auto" && failedAzureSignature === azureSignature;
+  const azureBlockedMessage = azureBlocked ? failedAzureMessage : null;
+  const azureReady = Boolean(azureConfig.key) && !azureBlocked;
   const engines = useMemo(
     () =>
       resolveTranslationEngines({
@@ -205,11 +239,13 @@ export function useSentenceTranslation({
         }
 
         if (engines.length === 0) {
-          // The reader shows setup guidance when no engine is available.
+          // The reader shows setup guidance when no engine is available;
+          // when Azure was rejected and nothing can fall back, show why.
           if (cancelled) return;
           setTranslations(
             results.some((value) => value !== undefined) ? results : null
           );
+          setError(azureBlockedMessage);
           setLoading(false);
           return;
         }
@@ -256,6 +292,18 @@ export function useSentenceTranslation({
           } catch (caught) {
             if (cancelled) return;
             if ((caught as Error | undefined)?.name === "AbortError") return;
+            if (
+              candidate === "azure" &&
+              isAzureTranslationUnavailable(caught)
+            ) {
+              azureUnavailableSignature = azureSignature;
+              azureUnavailableMessage = errorMessage(caught);
+              setFailedAzureSignature(azureSignature);
+              setFailedAzureMessage(azureUnavailableMessage);
+              // In "auto" the effect reruns with Azure excluded and moves on
+              // to the remaining engines; stop this run to avoid a double fetch.
+              if (translationEngine === "auto") return;
+            }
             errors.push(caught);
           }
         }
@@ -300,11 +348,14 @@ export function useSentenceTranslation({
     attempt,
     engines,
     aiSettings,
+    azureBlockedMessage,
     azureConfig,
+    azureSignature,
     chineseScript,
     language,
     target,
     targetLabel,
+    translationEngine,
     sentences,
   ]);
 
@@ -315,6 +366,6 @@ export function useSentenceTranslation({
     retry,
     engine,
     downloadProgress,
-    noEngine: engines.length === 0,
+    noEngine: engines.length === 0 && !azureBlockedMessage,
   };
 }

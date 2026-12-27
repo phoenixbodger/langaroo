@@ -239,6 +239,8 @@ export const SHARED_AI_API_KEYS: Partial<Record<AIProvider, string>> = {
 /**
  * Shared Azure keys (NEXT_PUBLIC_AZURE_*_KEY / _REGION). Like the AI keys they
  * end up in the public bundle. Speech and Translator keys are independent.
+ * Speech needs a region; the Translator region may stay empty (or "global")
+ * for a global Translator resource and is then omitted from requests.
  */
 export const SHARED_AZURE_SPEECH: AzureServiceConfig = {
   key: envValue(process.env.NEXT_PUBLIC_AZURE_SPEECH_KEY),
@@ -248,9 +250,7 @@ export const SHARED_AZURE_SPEECH: AzureServiceConfig = {
 
 export const SHARED_AZURE_TRANSLATOR: AzureServiceConfig = {
   key: envValue(process.env.NEXT_PUBLIC_AZURE_TRANSLATOR_KEY),
-  region:
-    envValue(process.env.NEXT_PUBLIC_AZURE_TRANSLATOR_REGION) ||
-    DEFAULT_AZURE_REGION,
+  region: envValue(process.env.NEXT_PUBLIC_AZURE_TRANSLATOR_REGION),
 };
 
 export const DEFAULT_AI_SETTINGS: AISettings = {

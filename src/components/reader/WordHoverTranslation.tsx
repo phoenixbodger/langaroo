@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   Tooltip,
   TooltipContent,
@@ -10,6 +10,9 @@ import { useSentenceTranslation } from "@/hooks/useSentenceTranslation";
 import { DEFAULT_TRANSLATION_TARGET } from "@/lib/constants";
 import { useSettingsStore } from "@/stores/settings-store";
 import type { LanguageCode } from "@/types";
+
+/** How long the tooltip must stay open before a translation is requested */
+const HOVER_DWELL_MS = 450;
 
 interface WordHoverContentProps {
   word: string;
@@ -21,11 +24,18 @@ function WordHoverContent({ word, language }: WordHoverContentProps) {
     (state) => state.translationTarget ?? DEFAULT_TRANSLATION_TARGET
   );
   const sentences = useMemo(() => [word], [word]);
+  // Wait for the pointer to dwell on the word so sweeping across a line does
+  // not send a request for every word that passes under the cursor.
+  const [dwelled, setDwelled] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDwelled(true), HOVER_DWELL_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
   const { translations, error, engine, noEngine } = useSentenceTranslation({
     sentences,
     language,
     target,
-    enabled: true,
+    enabled: dwelled,
   });
 
   const translation = translations?.[0];
