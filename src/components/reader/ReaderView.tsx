@@ -283,6 +283,8 @@ export function ReaderView({ article }: { article: Article }) {
     else tts.speak(sentences, 0);
   };
 
+  const handlePlayAll = () => tts.speak(sentences, 0);
+
   const handlePrev = () => {
     const current = tts.currentIndex ?? 1;
     tts.speak(sentences, Math.max(0, current - 1));
@@ -325,9 +327,11 @@ export function ReaderView({ article }: { article: Article }) {
           setVoiceForLanguage(article.language, uri ?? undefined)
         }
         onPlayPause={handlePlayPause}
+        onPlayAll={handlePlayAll}
         onStop={tts.stop}
         onPrev={handlePrev}
         onNext={handleNext}
+        disabled={!tts.supported}
         phoneticsMode={mode}
         onPhoneticsModeChange={setPhoneticsMode}
         translationEnabled={translationVisible}

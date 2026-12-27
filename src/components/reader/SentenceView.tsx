@@ -81,8 +81,8 @@ export const SentenceView = memo(
         <button
           type="button"
           onClick={onPlayFrom}
-          aria-label={`Read from sentence ${sentenceIndex + 1}`}
-          title="Read from here"
+          aria-label={`Read from sentence ${sentenceIndex + 1} to the end`}
+          title="Read from this sentence to the end"
           className="absolute left-1.5 top-2.5 rounded p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-accent-foreground focus-visible:opacity-100 group-hover:opacity-100"
         >
           <Play className="h-3.5 w-3.5" />

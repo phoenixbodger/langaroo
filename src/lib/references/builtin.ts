@@ -22,7 +22,7 @@ const GENERAL_REFS: BuiltInSeed[] = [
     content: `## Recommended workflow
 
 1. **Add an article** in \`Articles\` — a short news piece, story or dialogue in your target language.
-2. **Read it in the \`Reader\`** — turn on phonetics, press play, and follow the highlighted word as it is spoken.
+2. **Read it in the \`Reader\`** — turn on phonetics, press **Play article** to hear the whole article, and follow the highlighted word as it is spoken.
 3. **Save words you don't know** — click any word in the reader to add it to a vocabulary list with its context sentence.
 4. **Review daily** — open \`Vocabulary\` and study the words due for review (spaced repetition, SM-2).
 5. **Practice actively** — use \`Lessons\`: grammar exercises, AI conversation, and comprehension quizzes on your articles.

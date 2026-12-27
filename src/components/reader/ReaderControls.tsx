@@ -5,6 +5,7 @@ import {
   Loader2,
   Pause,
   Play,
+  RotateCcw,
   SkipBack,
   SkipForward,
   Square,
@@ -41,10 +42,15 @@ interface ReaderControlsProps {
   voices: VoiceOption[];
   voiceURI: string | undefined;
   onVoiceChange: (voiceURI: string | undefined) => void;
+  /** Play the whole article from the start, or pause/resume the current playback */
   onPlayPause: () => void;
+  /** Restart the whole article from the first sentence while speaking or paused */
+  onPlayAll: () => void;
   onStop: () => void;
   onPrev: () => void;
   onNext: () => void;
+  /** True when no speech backend is available */
+  disabled?: boolean;
   phoneticsMode: PhoneticsMode;
   onPhoneticsModeChange: (mode: PhoneticsMode) => void;
   translationEnabled: boolean;
@@ -67,9 +73,11 @@ export function ReaderControls({
   voiceURI,
   onVoiceChange,
   onPlayPause,
+  onPlayAll,
   onStop,
   onPrev,
   onNext,
+  disabled = false,
   phoneticsMode,
   onPhoneticsModeChange,
   translationEnabled,
@@ -89,29 +97,59 @@ export function ReaderControls({
     <div className="sticky top-14 z-30 mt-4 rounded-lg border bg-background/95 p-3 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-background/80">
       <div className="flex flex-wrap items-center gap-2">
         <Button
-          size="icon"
+          size="default"
           onClick={onPlayPause}
-          aria-label={playing ? "Pause" : "Play"}
+          disabled={disabled}
+          aria-label={
+            playing
+              ? "Pause"
+              : paused
+                ? "Resume from this sentence"
+                : "Play article from the beginning"
+          }
+          title={
+            playing
+              ? "Pause"
+              : paused
+                ? "Resume from this sentence"
+                : "Read the whole article from the beginning"
+          }
         >
           {playing ? (
             <Pause className="h-4 w-4" />
           ) : (
             <Play className="h-4 w-4" />
           )}
+          {playing ? "Pause" : paused ? "Resume" : "Play article"}
         </Button>
         <Button
           size="icon"
           variant="outline"
           onClick={onStop}
-          disabled={status === "idle"}
+          disabled={disabled || status === "idle"}
           aria-label="Stop"
+          title="Stop"
         >
           <Square className="h-4 w-4" />
         </Button>
+        {status !== "idle" && (
+          <Button
+            size="default"
+            variant="outline"
+            onClick={onPlayAll}
+            disabled={disabled}
+            aria-label="Restart the whole article"
+            title="Read the whole article from the beginning"
+          >
+            <RotateCcw className="h-4 w-4" />
+            Restart
+          </Button>
+        )}
         <Button
           size="icon"
           variant="ghost"
           onClick={onPrev}
+          disabled={disabled}
           aria-label="Previous sentence"
           title="Previous sentence"
         >
@@ -121,6 +159,7 @@ export function ReaderControls({
           size="icon"
           variant="ghost"
           onClick={onNext}
+          disabled={disabled}
           aria-label="Next sentence"
           title="Next sentence"
         >

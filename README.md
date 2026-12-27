@@ -20,8 +20,11 @@ built-in voices and on-device translator as offline fallbacks.
   (or open in the editor). Text is extracted on this device and never uploaded.
   An optional translation field can hold your own translation of the article.
 - **Reader** — plays the article aloud with the Web Speech API or Azure
-  Speech (neural voices, word-by-word highlighting), supports per-sentence
-  playback, speed/voice selection, and shows phonetics (inline or ruby) for
+  Speech (neural voices, word-by-word highlighting). The toolbar's **Play
+  article** button reads the whole article from the start (with pause, resume,
+  stop and restart while it plays); hovering a sentence shows a play button
+  that reads from that sentence to the end. Speed/voice selection, and shows
+  phonetics (inline or ruby) for
   all 12 languages. A translation toggle shows each sentence translated into a
   target language with Azure Translator or AI (cached locally per sentence),
   the browser's built-in on-device translator (Chrome), or uses the article's
