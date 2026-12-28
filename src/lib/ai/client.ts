@@ -35,6 +35,39 @@ const SHARED_KEY_HOSTS: { host: string; provider: AIProvider }[] = [
   { host: "generativelanguage.googleapis.com", provider: "google" },
 ];
 
+const GOOGLE_AI_HOST = "generativelanguage.googleapis.com";
+
+/**
+ * Google models that can be retried with a backup model when they are
+ * unavailable: exhausted quota/rate limit, unknown model or temporary outage.
+ */
+const GOOGLE_FALLBACK_MODELS: Record<string, string> = {
+  "gemma-4-31b": "gemini-3.5-flash-lite",
+};
+
+/** HTTP statuses where switching to the backup model can succeed */
+const FALLBACK_STATUSES = new Set([404, 429, 503]);
+
+function isGoogleAIEndpoint(baseUrl: string): boolean {
+  try {
+    return new URL(baseUrl.trim()).hostname.toLowerCase() === GOOGLE_AI_HOST;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Backup model to retry with when the configured model is unavailable.
+ * Only the default Google model has a backup; the backup model itself,
+ * custom model names and other endpoints return null.
+ */
+export function fallbackModelFor(
+  settings: Pick<AISettings, "baseUrl" | "model">
+): string | null {
+  if (!isGoogleAIEndpoint(settings.baseUrl)) return null;
+  return GOOGLE_FALLBACK_MODELS[settings.model.trim()] ?? null;
+}
+
 /**
  * The shared key built into the app for this endpoint, if any. The key is
  * looked up by hostname so it is never sent to a custom or local endpoint.
@@ -107,31 +140,48 @@ export async function chatCompletion({
     headers["X-Title"] = "Langaroo";
   }
 
-  let response: Response;
-  try {
-    response = await fetch(`${baseUrl}/chat/completions`, {
-      method: "POST",
-      headers,
-      signal,
-      body: JSON.stringify({
-        model: settings.model,
-        messages,
-        temperature: settings.temperature,
-        stream: true,
-      }),
-    });
-  } catch (error) {
-    if ((error as Error).name === "AbortError") throw error;
+  const fallbackModel = fallbackModelFor(settings);
+  const models = fallbackModel
+    ? [settings.model, fallbackModel]
+    : [settings.model];
+
+  let response: Response | undefined;
+  for (let attempt = 0; attempt < models.length; attempt++) {
+    const model = models[attempt];
+    try {
+      response = await fetch(`${baseUrl}/chat/completions`, {
+        method: "POST",
+        headers,
+        signal,
+        body: JSON.stringify({
+          model,
+          messages,
+          temperature: settings.temperature,
+          stream: true,
+        }),
+      });
+    } catch (error) {
+      if ((error as Error).name === "AbortError") throw error;
+      throw new AIError(
+        `Could not reach the AI endpoint at ${baseUrl}. Check the URL, your connection, and CORS settings (for Ollama set OLLAMA_ORIGINS=*).`
+      );
+    }
+
+    if (response.ok) break;
+
+    const detail = await response.text().catch(() => "");
+    const canFallBack =
+      attempt < models.length - 1 && FALLBACK_STATUSES.has(response.status);
+    if (canFallBack) continue;
     throw new AIError(
-      `Could not reach the AI endpoint at ${baseUrl}. Check the URL, your connection, and CORS settings (for Ollama set OLLAMA_ORIGINS=*).`
+      `AI request failed (${response.status} ${response.statusText})${
+        attempt > 0 ? ` (backup model ${model})` : ""
+      }. ${detail.slice(0, 300)}`
     );
   }
 
-  if (!response.ok) {
-    const detail = await response.text().catch(() => "");
-    throw new AIError(
-      `AI request failed (${response.status} ${response.statusText}). ${detail.slice(0, 300)}`
-    );
+  if (!response) {
+    throw new AIError("AI request failed. Please try again.");
   }
 
   // Fallback for servers that ignore stream:true and return plain JSON

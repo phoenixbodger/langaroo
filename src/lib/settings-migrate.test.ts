@@ -10,6 +10,14 @@ const OPENROUTER_AI = {
   temperature: 0.7,
 };
 
+const GOOGLE_AI = {
+  provider: "google" as const,
+  baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+  apiKey: "",
+  model: "gemma-4-31b",
+  temperature: 0.7,
+};
+
 describe("migratePersistedSettings", () => {
   it("resets a stale OpenRouter provider with no key to the defaults", () => {
     const migrated = migratePersistedSettings(
@@ -32,9 +40,30 @@ describe("migratePersistedSettings", () => {
     expect(migrated.ai).toEqual(ai);
   });
 
-  it("does nothing for version 2 or invalid input", () => {
-    const persisted = { ai: OPENROUTER_AI };
-    expect(migratePersistedSettings(persisted, 2)).toEqual(persisted);
+  it("migrates removed Google models to the new default", () => {
+    for (const model of ["gemini-helium", "gemini-4-neon", "gemini-4-carbon"]) {
+      const migrated = migratePersistedSettings(
+        { ai: { ...GOOGLE_AI, apiKey: "AIza-own", model } },
+        2
+      ) as { ai: typeof GOOGLE_AI };
+      expect(migrated.ai.model).toBe(DEFAULT_AI_SETTINGS.model);
+      expect(migrated.ai.apiKey).toBe("AIza-own");
+      expect(migrated.ai.provider).toBe("google");
+    }
+  });
+
+  it("keeps a custom Google model and other providers untouched", () => {
+    const custom = { ...GOOGLE_AI, model: "my-custom-model" };
+    expect(migratePersistedSettings({ ai: custom }, 2)).toEqual({ ai: custom });
+    const openrouter = { ...OPENROUTER_AI, model: "gemini-helium" };
+    expect(migratePersistedSettings({ ai: openrouter }, 2)).toEqual({
+      ai: openrouter,
+    });
+  });
+
+  it("does nothing for the current version or invalid input", () => {
+    const persisted = { ai: { ...GOOGLE_AI, model: "gemini-helium" } };
+    expect(migratePersistedSettings(persisted, 3)).toEqual(persisted);
     expect(migratePersistedSettings(null, 1)).toBeNull();
     expect(migratePersistedSettings("nope", 1)).toBe("nope");
   });

@@ -367,6 +367,13 @@ export default function SettingsPage() {
                   ))}
                 </div>
               )}
+              {preset.id === "google" && preset.models.length > 1 && (
+                <p className="text-xs text-muted-foreground">
+                  {preset.models[0]} is the default. If it hits a quota or rate
+                  limit or is unavailable, the app retries once with{" "}
+                  {preset.models[1]}.
+                </p>
+              )}
             </div>
 
             <div className="grid gap-2">

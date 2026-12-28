@@ -167,7 +167,7 @@ export const AI_PROVIDERS: AIProviderPreset[] = [
     id: "google",
     label: "Google Gemini",
     baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
-    models: ["gemini-helium", "gemini-4-neon", "gemini-4-carbon"],
+    models: ["gemma-4-31b", "gemini-3.5-flash-lite"],
     requiresApiKey: true,
     description:
       "Google AI Studio (Gemini) key via the OpenAI-compatible endpoint. Used for lessons, chat, comprehension and vocabulary generation.",
@@ -257,7 +257,7 @@ export const DEFAULT_AI_SETTINGS: AISettings = {
   provider: "google",
   baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
   apiKey: "",
-  model: "gemini-helium",
+  model: "gemma-4-31b",
   temperature: 0.7,
 };
 

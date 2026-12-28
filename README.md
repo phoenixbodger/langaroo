@@ -110,7 +110,7 @@ Open **Settings → AI provider** and pick one:
 
 | Provider | Base URL | Notes |
 | --- | --- | --- |
-| Google Gemini (default) | `https://generativelanguage.googleapis.com/v1beta/openai` | Google AI Studio key via the OpenAI-compatible endpoint; models like `gemini-helium` |
+| Google Gemini (default) | `https://generativelanguage.googleapis.com/v1beta/openai` | Google AI Studio key via the OpenAI-compatible endpoint; `gemma-4-31b` (default) and `gemini-3.5-flash-lite` (backup, retried automatically when the default hits a quota/rate limit or is unavailable) |
 | OpenRouter | `https://openrouter.ai/api/v1` | Bring your own OpenRouter key (not shared by this site) |
 | OpenAI | `https://api.openai.com/v1` | API key required |
 | Ollama | `http://localhost:11434/v1` | start with `OLLAMA_ORIGINS=* ollama serve` so the browser can call it |
@@ -121,7 +121,8 @@ The key and endpoint are stored in `localStorage` on your device and only sent
 to that endpoint.
 
 The AI provider is used for grammar exercises, comprehension quizzes, tutor
-chat and the AI translation fallback. **Settings → Translation** chooses the
+chat, vocabulary generation and the AI translation fallback. **Settings →
+Translation** chooses the
 translation engine (Auto tries Azure Translator, then the AI provider, then
 the on-device translator) and holds the Azure Translator key + region.
 **Settings → Speech** picks the speech engine (Auto uses Azure Speech when
@@ -138,7 +139,7 @@ them into the static export:
 
 | Secret / variable | Used for | Notes |
 | --- | --- | --- |
-| `NEXT_PUBLIC_GOOGLE_AI_API_KEY` | Lessons, chat, comprehension | Google AI Studio key; restrict it to the Generative Language API |
+| `NEXT_PUBLIC_GOOGLE_AI_API_KEY` | Lessons, chat, comprehension, vocabulary | Google AI Studio key; restrict it to the Generative Language API |
 | `NEXT_PUBLIC_AZURE_SPEECH_KEY` | Azure Speech (TTS) | Speech resource key; free tier is ~0.5M chars/month |
 | `NEXT_PUBLIC_AZURE_SPEECH_REGION` | Azure Speech region | `eastus` in the deploy workflow |
 | `NEXT_PUBLIC_AZURE_TRANSLATOR_KEY` | Azure Translator | Translator resource key; free tier is ~2M chars/month |
