@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, Loader2, Sparkles, SpellCheck } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { ChineseScriptSelect } from "@/components/lessons/ChineseScriptSelect";
 import { ExercisePlayer } from "@/components/lessons/ExercisePlayer";
 import { Markdown } from "@/components/markdown/Markdown";
 import { Badge } from "@/components/ui/badge";
@@ -25,6 +26,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useChineseScript } from "@/hooks/useChineseScript";
 import { useHydrated } from "@/hooks/useHydrated";
 import { chatCompletion, isAIConfigured } from "@/lib/ai/client";
 import {
@@ -47,6 +49,13 @@ export default function GrammarLessonsPage() {
   const aiSettings = useSettingsStore((state) => state.ai);
   const language = getLanguage(activeLanguage);
 
+  // Simplified/Traditional Chinese (no-op for other languages)
+  const {
+    script: chineseScript,
+    convert,
+    setChineseScript,
+  } = useChineseScript(activeLanguage);
+
   const lessons = useMemo(
     () => getLessonsForLanguage(activeLanguage),
     [activeLanguage]
@@ -65,6 +74,11 @@ export default function GrammarLessonsPage() {
   );
   const [aiTopic, setAiTopic] = useState("");
   const [error, setError] = useState<string | null>(null);
+
+  const selectedContent = useMemo(
+    () => (selected ? convert(selected.content) : ""),
+    [convert, selected]
+  );
 
   useEffect(() => {
     if (!hydrated) return;
@@ -138,16 +152,23 @@ export default function GrammarLessonsPage() {
         </Button>
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <h1 className="text-2xl font-bold tracking-tight">
-            {selected.title}
+            {convert(selected.title)}
           </h1>
           <Badge variant="outline">{selected.level}</Badge>
+          <ChineseScriptSelect
+            language={activeLanguage}
+            value={chineseScript}
+            onChange={setChineseScript}
+            className="ml-auto"
+          />
         </div>
         <article className="mb-6 rounded-xl border p-4 sm:p-6">
-          <Markdown content={selected.content} />
+          <Markdown content={selectedContent} />
         </article>
         <ExercisePlayer
           key={selected.id}
           exercises={selected.exercises}
+          convert={convert}
           onComplete={(score) => {
             void handleLessonComplete(selected, score);
           }}
@@ -173,10 +194,17 @@ export default function GrammarLessonsPage() {
             AI practice: {aiTopic}
           </h1>
           <Badge variant="secondary">{language.name}</Badge>
+          <ChineseScriptSelect
+            language={activeLanguage}
+            value={chineseScript}
+            onChange={setChineseScript}
+            className="ml-auto"
+          />
         </div>
         <ExercisePlayer
           key={`${aiTopic}-${aiExercises.length}`}
           exercises={aiExercises}
+          convert={convert}
           onComplete={(score) => {
             toast.success(`Practice complete — ${score}%`);
           }}
@@ -194,6 +222,13 @@ export default function GrammarLessonsPage() {
         icon={SpellCheck}
         title="Grammar lessons"
         description={`Explanations and interactive exercises for ${language.name}.`}
+        action={
+          <ChineseScriptSelect
+            language={activeLanguage}
+            value={chineseScript}
+            onChange={setChineseScript}
+          />
+        }
       />
 
       <Tabs defaultValue="lessons">
@@ -218,14 +253,14 @@ export default function GrammarLessonsPage() {
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div>
                           <CardTitle className="flex items-center gap-2 text-base">
-                            {lesson.title}
+                            {convert(lesson.title)}
                             <Badge variant="outline">{lesson.level}</Badge>
                             {progress?.completed && (
                               <Badge>Completed · {progress.score}%</Badge>
                             )}
                           </CardTitle>
                           <CardDescription className="mt-1">
-                            {lesson.summary}
+                            {convert(lesson.summary)}
                           </CardDescription>
                         </div>
                         <Button size="sm" onClick={() => setSelected(lesson)}>

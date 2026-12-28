@@ -13,9 +13,11 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { ChineseScriptSelect } from "@/components/lessons/ChineseScriptSelect";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { useChineseScript } from "@/hooks/useChineseScript";
 import { useHydrated } from "@/hooks/useHydrated";
 import { chatCompletion, isAIConfigured } from "@/lib/ai/client";
 import { buildTutorMessages } from "@/lib/ai/prompts";
@@ -36,6 +38,13 @@ export default function ChatPage() {
   const activeLanguage = useSettingsStore((state) => state.activeLanguage);
   const aiSettings = useSettingsStore((state) => state.ai);
   const language = getLanguage(activeLanguage);
+
+  // Simplified/Traditional Chinese (no-op for other languages)
+  const {
+    script: chineseScript,
+    convert,
+    setChineseScript,
+  } = useChineseScript(activeLanguage);
 
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [current, setCurrent] = useState<ChatSession | null>(null);
@@ -218,14 +227,23 @@ export default function ChatPage() {
           >
             <ArrowLeft className="h-4 w-4" /> Conversations
           </Button>
-          <Badge variant="secondary">
-            <span aria-hidden className="mr-1">
-              {language.flag}
-            </span>
-            {language.nativeName}
-          </Badge>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="secondary">
+              <span aria-hidden className="mr-1">
+                {language.flag}
+              </span>
+              {language.nativeName}
+            </Badge>
+            <ChineseScriptSelect
+              language={activeLanguage}
+              value={chineseScript}
+              onChange={setChineseScript}
+            />
+          </div>
         </div>
-        <h1 className="text-xl font-bold tracking-tight">{current.title}</h1>
+        <h1 className="text-xl font-bold tracking-tight">
+          {convert(current.title)}
+        </h1>
         <p className="mb-3 text-sm text-muted-foreground">
           AI tutor · scenario: {scenarioLabel}
         </p>
@@ -251,7 +269,7 @@ export default function ChatPage() {
                   : "bg-muted"
               )}
             >
-              {message.content}
+              {convert(message.content)}
             </div>
           ))}
           {streaming && (
@@ -259,7 +277,11 @@ export default function ChatPage() {
               dir="auto"
               className="max-w-[85%] whitespace-pre-wrap rounded-lg bg-muted px-3 py-2 text-sm"
             >
-              {streamedText || <Loader2 className="h-4 w-4 animate-spin" />}
+              {streamedText ? (
+                convert(streamedText)
+              ) : (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              )}
             </div>
           )}
         </div>
@@ -308,6 +330,13 @@ export default function ChatPage() {
         icon={MessageSquare}
         title="AI Chat"
         description={`Practice conversation in ${language.name} and ask grammar questions.`}
+        action={
+          <ChineseScriptSelect
+            language={activeLanguage}
+            value={chineseScript}
+            onChange={setChineseScript}
+          />
+        }
       />
 
       {!aiReady && hydrated && (
@@ -378,7 +407,9 @@ export default function ChatPage() {
                   setError(null);
                 }}
               >
-                <p className="truncate font-medium">{session.title}</p>
+                <p className="truncate font-medium">
+                  {convert(session.title)}
+                </p>
                 <p className="text-xs text-muted-foreground">
                   {session.messages.length}{" "}
                   {session.messages.length === 1 ? "message" : "messages"} ·

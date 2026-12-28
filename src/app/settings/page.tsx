@@ -604,10 +604,9 @@ export default function SettingsPage() {
           <CardHeader>
             <CardTitle className="text-base">Chinese text</CardTitle>
             <CardDescription>
-              Show Chinese articles and vocabulary in Simplified or Traditional
-              characters. Your saved text is never modified — this only changes
-              how it is displayed and read aloud in the reader and the
-              vocabulary views.
+              Show Chinese articles, vocabulary and lessons in Simplified or
+              Traditional characters. Your saved text is never modified — this
+              only changes how it is displayed (and read aloud in the reader).
             </CardDescription>
           </CardHeader>
           <CardContent>

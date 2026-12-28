@@ -5,7 +5,7 @@ import { Check, ChevronRight, RotateCcw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
-import { normalizeAnswer } from "@/lib/ai/prompts";
+import { isAnswerCorrect } from "@/lib/lessons/answers";
 import { cn } from "@/lib/utils";
 import type { LessonExercise } from "@/types";
 
@@ -13,22 +13,17 @@ interface ExercisePlayerProps {
   exercises: LessonExercise[];
   onComplete: (score: number) => void;
   onExit?: () => void;
+  /** Display conversion for prompts/answers (e.g. Simplified ↔ Traditional) */
+  convert?: (text: string) => string;
 }
 
-function isCorrect(given: string, expected: string): boolean {
-  const normalized = normalizeAnswer(given);
-  if (!normalized) return false;
-  return expected
-    .split("|")
-    .map((alternative) => normalizeAnswer(alternative))
-    .filter(Boolean)
-    .some((alternative) => alternative === normalized);
-}
+const identityConvert = (text: string) => text;
 
 export function ExercisePlayer({
   exercises,
   onComplete,
   onExit,
+  convert = identityConvert,
 }: ExercisePlayerProps) {
   const [index, setIndex] = useState(0);
   const [value, setValue] = useState("");
@@ -42,7 +37,7 @@ export function ExercisePlayer({
 
   function handleCheck() {
     if (!exercise || !value.trim()) return;
-    const correct = isCorrect(value, exercise.answer);
+    const correct = isAnswerCorrect(value, exercise.answer, convert);
     setWasCorrect(correct);
     setChecked(true);
     if (correct) setCorrectCount((count) => count + 1);
@@ -102,7 +97,7 @@ export function ExercisePlayer({
       <Progress value={(index / total) * 100} className="mb-5" />
 
       <p className="mb-3 text-lg font-medium" dir="auto">
-        {exercise.prompt}
+        {convert(exercise.prompt)}
       </p>
 
       {exercise.type === "multiple-choice" && exercise.options ? (
@@ -111,9 +106,7 @@ export function ExercisePlayer({
             const selected = value === option;
             const isAnswer =
               checked &&
-              alternatives.some(
-                (alt) => normalizeAnswer(alt) === normalizeAnswer(option)
-              );
+              isAnswerCorrect(option, exercise.answer, convert);
             return (
               <button
                 key={option}
@@ -132,7 +125,7 @@ export function ExercisePlayer({
                     "border-destructive bg-destructive/10"
                 )}
               >
-                {option}
+                {convert(option)}
               </button>
             );
           })}
@@ -174,11 +167,16 @@ export function ExercisePlayer({
           </p>
           {!wasCorrect && (
             <p className="mt-1">
-              Answer: <span dir="auto">{alternatives.join(" / ")}</span>
+              Answer:{" "}
+              <span dir="auto">
+                {alternatives.map((alt) => convert(alt)).join(" / ")}
+              </span>
             </p>
           )}
           {exercise.explanation && (
-            <p className="mt-1 text-muted-foreground">{exercise.explanation}</p>
+            <p className="mt-1 text-muted-foreground">
+              {convert(exercise.explanation)}
+            </p>
           )}
         </div>
       )}

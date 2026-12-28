@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { ChineseScriptSelect } from "@/components/lessons/ChineseScriptSelect";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -22,17 +23,18 @@ import {
 } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { useArticles } from "@/hooks/useArticles";
+import { useChineseScript } from "@/hooks/useChineseScript";
 import { useHydrated } from "@/hooks/useHydrated";
 import { chatCompletion, isAIConfigured } from "@/lib/ai/client";
 import {
   buildComprehensionMessages,
   buildGradingMessages,
-  normalizeAnswer,
   parseGeneratedQuestions,
   parseGradingResults,
 } from "@/lib/ai/prompts";
 import { getLanguage } from "@/lib/constants";
 import { deleteQuiz, listQuizzes, saveQuiz, updateQuiz } from "@/lib/db/lessons";
+import { isAnswerCorrect } from "@/lib/lessons/answers";
 import { markdownToPlainText } from "@/lib/text";
 import { cn, excerpt, formatRelativeTime } from "@/lib/utils";
 import { useSettingsStore } from "@/stores/settings-store";
@@ -52,6 +54,13 @@ export default function ComprehensionPage() {
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pastQuizzes, setPastQuizzes] = useState<ComprehensionQuiz[]>([]);
+
+  // Follow the open quiz's language; otherwise the active language
+  const {
+    script: chineseScript,
+    convert,
+    setChineseScript,
+  } = useChineseScript(quiz?.language ?? activeLanguage);
 
   const aiReady = isAIConfigured(aiSettings);
 
@@ -136,8 +145,7 @@ export default function ComprehensionPage() {
           const isCorrect =
             Boolean(userAnswer) &&
             Boolean(question.correctAnswer) &&
-            normalizeAnswer(userAnswer) ===
-              normalizeAnswer(question.correctAnswer ?? "");
+            isAnswerCorrect(userAnswer, question.correctAnswer ?? "", convert);
           return { ...question, userAnswer, isCorrect };
         }
         return { ...question, userAnswer };
@@ -157,9 +165,9 @@ export default function ComprehensionPage() {
             messages: buildGradingMessages(
               quiz.language,
               openIndexes.map(({ question }) => ({
-                question: question.question,
-                expected: question.correctAnswer ?? "",
-                answer: question.userAnswer ?? "",
+                question: convert(question.question),
+                expected: convert(question.correctAnswer ?? ""),
+                answer: convert(question.userAnswer ?? ""),
               }))
             ),
           });
@@ -177,9 +185,11 @@ export default function ComprehensionPage() {
           for (const { question, index } of openIndexes) {
             results[index] = {
               ...question,
-              isCorrect:
-                normalizeAnswer(question.userAnswer ?? "") ===
-                normalizeAnswer(question.correctAnswer ?? ""),
+              isCorrect: isAnswerCorrect(
+                question.userAnswer ?? "",
+                question.correctAnswer ?? "",
+                convert
+              ),
             };
           }
         }
@@ -261,11 +271,17 @@ export default function ComprehensionPage() {
         </Button>
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <h1 className="text-2xl font-bold tracking-tight">
-            Comprehension: {articleTitle}
+            Comprehension: {convert(articleTitle)}
           </h1>
           <Badge variant="secondary">
             {getLanguage(quiz.language).name}
           </Badge>
+          <ChineseScriptSelect
+            language={quiz.language}
+            value={chineseScript}
+            onChange={setChineseScript}
+            className="ml-auto"
+          />
         </div>
 
         {done && (
@@ -287,7 +303,7 @@ export default function ComprehensionPage() {
           {quiz.questions.map((question, index) => (
             <li key={question.id} className="rounded-xl border p-4">
               <p className="mb-2 font-medium" dir="auto">
-                {index + 1}. {question.question}
+                {index + 1}. {convert(question.question)}
               </p>
               {question.type === "multiple-choice" && question.options ? (
                 <div className="grid gap-2">
@@ -297,8 +313,11 @@ export default function ComprehensionPage() {
                     const isAnswer =
                       done &&
                       question.correctAnswer !== undefined &&
-                      normalizeAnswer(option) ===
-                        normalizeAnswer(question.correctAnswer);
+                      isAnswerCorrect(
+                        option,
+                        question.correctAnswer,
+                        convert
+                      );
                     return (
                       <button
                         key={option}
@@ -319,7 +338,7 @@ export default function ComprehensionPage() {
                             "border-destructive bg-destructive/10"
                         )}
                       >
-                        {option}
+                        {convert(option)}
                       </button>
                     );
                   })}
@@ -359,12 +378,12 @@ export default function ComprehensionPage() {
                   {!question.isCorrect && question.correctAnswer && (
                     <p className="mt-1">
                       Expected:{" "}
-                      <span dir="auto">{question.correctAnswer}</span>
+                      <span dir="auto">{convert(question.correctAnswer)}</span>
                     </p>
                   )}
                   {question.feedback && (
                     <p className="mt-1 text-muted-foreground">
-                      {question.feedback}
+                      {convert(question.feedback)}
                     </p>
                   )}
                 </div>
@@ -405,6 +424,13 @@ export default function ComprehensionPage() {
         icon={ClipboardCheck}
         title="Reading comprehension"
         description={`Pick an article and the AI creates questions about it in ${getLanguage(activeLanguage).name}. Short answers are graded with feedback.`}
+        action={
+          <ChineseScriptSelect
+            language={activeLanguage}
+            value={chineseScript}
+            onChange={setChineseScript}
+          />
+        }
       />
 
       {hydrated && !aiReady && (
@@ -448,7 +474,9 @@ export default function ComprehensionPage() {
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
                       <CardTitle className="flex items-center gap-2 text-base">
-                        {article.title}
+                        {article.language === "zh"
+                          ? convert(article.title)
+                          : article.title}
                         <Badge variant="secondary" className="shrink-0">
                           <span aria-hidden className="mr-1">
                             {language.flag}
@@ -457,7 +485,9 @@ export default function ComprehensionPage() {
                         </Badge>
                       </CardTitle>
                       <CardDescription className="mt-1">
-                        {excerpt(article.content, 120)}
+                        {article.language === "zh"
+                          ? convert(excerpt(article.content, 120))
+                          : excerpt(article.content, 120)}
                       </CardDescription>
                     </div>
                     <Button
@@ -496,7 +526,9 @@ export default function ComprehensionPage() {
                     onClick={() => openQuiz(saved)}
                   >
                     <p className="truncate font-medium">
-                      {article?.title ?? "Deleted article"}
+                      {saved.language === "zh"
+                        ? convert(article?.title ?? "Deleted article")
+                        : article?.title ?? "Deleted article"}
                     </p>
                     <p className="text-xs text-muted-foreground">
                       <span aria-hidden className="mr-1">

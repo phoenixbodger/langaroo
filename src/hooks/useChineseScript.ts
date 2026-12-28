@@ -23,7 +23,7 @@ export interface ChineseScriptDisplay {
 
 /**
  * Applies the persisted Chinese script preference to displayed text.
- * Works for the reader and the vocabulary/flashcards views: the preference
+ * Works for the reader, vocabulary/flashcards and lesson views: the preference
  * lives in the settings store (guarded by hydration) and the OpenCC
  * dictionaries are fetched lazily the first time a Chinese text needs them.
  */

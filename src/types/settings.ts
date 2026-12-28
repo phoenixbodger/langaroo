@@ -7,8 +7,8 @@ import type {
 export type PhoneticsMode = "off" | "inline" | "ruby";
 
 /**
- * Which Chinese script to display article and vocabulary text in.
- * "original" leaves the text exactly as written.
+ * Which Chinese script to display Chinese text in (articles, vocabulary and
+ * lessons). "original" leaves the text exactly as written.
  */
 export type ChineseScript = "original" | "simplified" | "traditional";
 
@@ -61,7 +61,7 @@ export interface AppSettings {
   translationTarget: string;
   /** AI provider, browser on-device translator, or automatic choice */
   translationEngine: TranslationEngine;
-  /** Script used when displaying Chinese (reader and vocabulary) */
+  /** Script used when displaying Chinese (reader, vocabulary and lessons) */
   chineseScript: ChineseScript;
   ai: AISettings;
 }

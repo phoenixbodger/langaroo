@@ -285,7 +285,7 @@ export const TRANSLATION_TARGETS: TranslationTarget[] = [
   })),
 ];
 
-/** Chinese script choices for the reader and vocabulary views */
+/** Chinese script choices for the reader, vocabulary and lesson views */
 export const CHINESE_SCRIPTS: { id: ChineseScript; label: string }[] = [
   { id: "original", label: "Original" },
   { id: "simplified", label: "Simplified (简体)" },

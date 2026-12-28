@@ -34,8 +34,9 @@ built-in voices and on-device translator as offline fallbacks.
   translation in a tooltip; clicking a word opens the save dialog with the
   definition, phonetics, and context sentence prefilled. Chinese can be shown
   in Simplified or Traditional characters (or exactly as written); the same
-  setting applies to the vocabulary lists and flashcards, and never modifies
-  the saved text. A built-in sample sentence per language lets you try the
+  setting applies to the vocabulary lists, flashcards and lessons (grammar,
+  AI chat and reading comprehension), and never modifies the saved text. A
+  built-in sample sentence per language lets you try the
   reader without adding an article.
 - **Vocabulary** — lists, words with auto-suggested phonetics, flashcards and
   SM-2 spaced repetition study sessions.
@@ -43,7 +44,9 @@ built-in voices and on-device translator as offline fallbacks.
   and general IPA/study references, plus your own Markdown notes.
 - **Lessons**
   - **Grammar** — built-in interactive lessons for each language and
-    AI-generated exercise sets on any topic.
+    AI-generated exercise sets on any topic. Chinese lessons follow the
+    Simplified/Traditional script setting (selectable on the page or in
+    Settings → Chinese text).
   - **AI Chat** — streaming tutor conversations with scenarios (free talk,
     restaurant, directions, grammar questions, daily life).
   - **Reading comprehension** — AI-generated multiple-choice and short-answer
