@@ -4,15 +4,16 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
-  Check,
   ClipboardCheck,
+  Languages,
   Loader2,
   Trash2,
-  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ChineseScriptSelect } from "@/components/lessons/ChineseScriptSelect";
+import { ComprehensionQuestionCard } from "@/components/lessons/ComprehensionQuestionCard";
+import { TranslationTargetSelect } from "@/components/lessons/TranslationTargetSelect";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -21,10 +22,10 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Textarea } from "@/components/ui/textarea";
 import { useArticles } from "@/hooks/useArticles";
 import { useChineseScript } from "@/hooks/useChineseScript";
 import { useHydrated } from "@/hooks/useHydrated";
+import { useSentenceTranslation } from "@/hooks/useSentenceTranslation";
 import { chatCompletion, isAIConfigured } from "@/lib/ai/client";
 import {
   buildComprehensionMessages,
@@ -32,11 +33,12 @@ import {
   parseGeneratedQuestions,
   parseGradingResults,
 } from "@/lib/ai/prompts";
-import { getLanguage } from "@/lib/constants";
+import { DEFAULT_TRANSLATION_TARGET, getLanguage } from "@/lib/constants";
 import { deleteQuiz, listQuizzes, saveQuiz, updateQuiz } from "@/lib/db/lessons";
 import { isAnswerCorrect } from "@/lib/lessons/answers";
+import { collectQuizLines } from "@/lib/lessons/quiz-lines";
 import { markdownToPlainText } from "@/lib/text";
-import { cn, excerpt, formatRelativeTime } from "@/lib/utils";
+import { excerpt, formatRelativeTime } from "@/lib/utils";
 import { useSettingsStore } from "@/stores/settings-store";
 import type { Article, ComprehensionQuiz, QuizQuestion } from "@/types";
 
@@ -44,6 +46,15 @@ export default function ComprehensionPage() {
   const hydrated = useHydrated();
   const activeLanguage = useSettingsStore((state) => state.activeLanguage);
   const aiSettings = useSettingsStore((state) => state.ai);
+  const translationTarget = useSettingsStore(
+    (state) => state.translationTarget ?? DEFAULT_TRANSLATION_TARGET
+  );
+  const setTranslationTarget = useSettingsStore(
+    (state) => state.setTranslationTarget
+  );
+  const translationEnginePreference = useSettingsStore(
+    (state) => state.translationEngine ?? "auto"
+  );
   const { articles, loading } = useArticles();
 
   const [generatingId, setGeneratingId] = useState<string | null>(null);
@@ -54,6 +65,12 @@ export default function ComprehensionPage() {
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pastQuizzes, setPastQuizzes] = useState<ComprehensionQuiz[]>([]);
+  const [translateAll, setTranslateAll] = useState(false);
+  const [translatedQuestionIds, setTranslatedQuestionIds] = useState<string[]>(
+    []
+  );
+  // Questions hidden while "Translate all" is on
+  const [hiddenQuestionIds, setHiddenQuestionIds] = useState<string[]>([]);
 
   // Follow the open quiz's language; otherwise the active language
   const {
@@ -63,6 +80,60 @@ export default function ComprehensionPage() {
   } = useChineseScript(quiz?.language ?? activeLanguage);
 
   const aiReady = isAIConfigured(aiSettings);
+
+  // Translation: one shared request for every requested question line, so
+  // per-question and "translate all" controls reuse the same cache and state.
+  const sameLanguage = quiz !== null && quiz.language === translationTarget;
+  const requestedLines = useMemo(
+    () =>
+      quiz
+        ? collectQuizLines(
+            quiz.questions,
+            (id) =>
+              translateAll
+                ? !hiddenQuestionIds.includes(id)
+                : translatedQuestionIds.includes(id),
+            convert,
+            { includeAnswer: done, includeFeedback: done }
+          )
+        : [],
+    [
+      quiz,
+      translateAll,
+      translatedQuestionIds,
+      hiddenQuestionIds,
+      convert,
+      done,
+    ]
+  );
+  const requestedSentences = useMemo(
+    () => requestedLines.map((line) => line.text),
+    [requestedLines]
+  );
+  const {
+    translations,
+    loading: translationLoading,
+    error: translationError,
+    retry: retryTranslation,
+    engine: translationEngineUsed,
+    downloadProgress: translationDownloadProgress,
+    noEngine,
+  } = useSentenceTranslation({
+    sentences: requestedSentences,
+    language: quiz?.language ?? activeLanguage,
+    target: translationTarget,
+    enabled: hydrated && !sameLanguage && requestedSentences.length > 0,
+  });
+  const anyTranslationRequested =
+    hydrated && !sameLanguage && requestedSentences.length > 0;
+  const translationById = useMemo(() => {
+    const map = new Map<string, string>();
+    requestedLines.forEach((line, index) => {
+      const value = translations?.[index];
+      if (value !== undefined) map.set(line.id, value);
+    });
+    return map;
+  }, [requestedLines, translations]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -96,6 +167,25 @@ export default function ComprehensionPage() {
     setAnswers((prev) => ({ ...prev, [id]: value }));
   }
 
+  function resetTranslationControls() {
+    setTranslateAll(false);
+    setTranslatedQuestionIds([]);
+    setHiddenQuestionIds([]);
+  }
+
+  function toggleQuestionTranslation(id: string) {
+    // While "Translate all" is on, the per-question button hides that one
+    if (translateAll) {
+      setHiddenQuestionIds((prev) =>
+        prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+      );
+      return;
+    }
+    setTranslatedQuestionIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  }
+
   async function handleGenerate(article: Article) {
     if (!aiReady) {
       setError("AI is not configured. Open Settings to choose a provider.");
@@ -126,6 +216,7 @@ export default function ComprehensionPage() {
       setArticleTitle(article.title);
       setAnswers({});
       setDone(false);
+      resetTranslationControls();
       await refreshPastQuizzes();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to generate a quiz.");
@@ -224,6 +315,7 @@ export default function ComprehensionPage() {
     setAnswers({});
     setDone(false);
     setError(null);
+    resetTranslationControls();
   }
 
   function openQuiz(saved: ComprehensionQuiz) {
@@ -237,6 +329,7 @@ export default function ComprehensionPage() {
     setAnswers(prefilled);
     setDone(Boolean(saved.completedAt));
     setError(null);
+    resetTranslationControls();
   }
 
   function handleRetake() {
@@ -276,13 +369,107 @@ export default function ComprehensionPage() {
           <Badge variant="secondary">
             {getLanguage(quiz.language).name}
           </Badge>
-          <ChineseScriptSelect
-            language={quiz.language}
-            value={chineseScript}
-            onChange={setChineseScript}
-            className="ml-auto"
-          />
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <ChineseScriptSelect
+              language={quiz.language}
+              value={chineseScript}
+              onChange={setChineseScript}
+            />
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs text-muted-foreground">To</span>
+              <TranslationTargetSelect
+                value={translationTarget}
+                onChange={setTranslationTarget}
+              />
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant={translateAll ? "secondary" : "outline"}
+              onClick={() => setTranslateAll((prev) => !prev)}
+              disabled={sameLanguage}
+              aria-pressed={translateAll}
+              aria-label={
+                translateAll
+                  ? "Hide translations for all questions"
+                  : "Translate all questions"
+              }
+              title={
+                translateAll
+                  ? "Hide translations for every question"
+                  : "Translate every question and its options"
+              }
+            >
+              <Languages className="h-4 w-4" />
+              {translateAll ? "Hide all translations" : "Translate all"}
+            </Button>
+          </div>
         </div>
+
+        {sameLanguage && (
+          <p className="mb-4 rounded-md border border-dashed p-3 text-sm text-muted-foreground">
+            The target language matches the quiz language, so there is nothing
+            to translate. Pick another target language to translate the
+            questions.
+          </p>
+        )}
+
+        {anyTranslationRequested && translationError && (
+          <p
+            role="alert"
+            className="mb-4 flex flex-wrap items-center gap-2 rounded-md border border-destructive/50 p-3 text-sm text-destructive"
+          >
+            {translationError}
+            <Button variant="outline" size="sm" onClick={retryTranslation}>
+              Retry
+            </Button>
+          </p>
+        )}
+
+        {anyTranslationRequested &&
+          translationLoading &&
+          translationDownloadProgress === null && (
+            <p className="mb-4 text-sm text-muted-foreground">Translating…</p>
+          )}
+
+        {anyTranslationRequested &&
+          translationLoading &&
+          translationDownloadProgress !== null && (
+            <p className="mb-4 text-sm text-muted-foreground">
+              Downloading offline translation model…{" "}
+              {Math.round(translationDownloadProgress * 100)}%
+            </p>
+          )}
+
+        {anyTranslationRequested &&
+          !translationLoading &&
+          translationEngineUsed && (
+            <p className="mb-4 text-xs text-muted-foreground">
+              {translationEngineUsed === "on-device"
+                ? "On-device translation"
+                : translationEngineUsed === "azure"
+                  ? "Azure Translator"
+                  : "AI translation"}
+            </p>
+          )}
+
+        {anyTranslationRequested && noEngine && (
+          <p className="mb-4 rounded-md border border-dashed p-3 text-sm text-muted-foreground">
+            {translationEnginePreference === "on-device"
+              ? "On-device translation is not supported in this browser."
+              : translationEnginePreference === "azure"
+                ? "Azure Translator is not configured or you are offline."
+                : translationEnginePreference === "auto"
+                  ? "No translation engine is available: add Azure Translator or an AI provider, or use a browser with on-device translation."
+                  : "AI translation is not configured."}{" "}
+            <Link href="/settings" className="underline">
+              Open Settings
+            </Link>{" "}
+            {translationEnginePreference === "on-device"
+              ? "to choose another engine or add a translation provider."
+              : "to add a translation provider."}
+          </p>
+        )}
 
         {done && (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4">
@@ -301,94 +488,27 @@ export default function ComprehensionPage() {
 
         <ol className="flex flex-col gap-4">
           {quiz.questions.map((question, index) => (
-            <li key={question.id} className="rounded-xl border p-4">
-              <p className="mb-2 font-medium" dir="auto">
-                {index + 1}. {convert(question.question)}
-              </p>
-              {question.type === "multiple-choice" && question.options ? (
-                <div className="grid gap-2">
-                  {question.options.map((option) => {
-                    const selected =
-                      (answers[question.id] ?? question.userAnswer) === option;
-                    const isAnswer =
-                      done &&
-                      question.correctAnswer !== undefined &&
-                      isAnswerCorrect(
-                        option,
-                        question.correctAnswer,
-                        convert
-                      );
-                    return (
-                      <button
-                        key={option}
-                        type="button"
-                        disabled={done}
-                        onClick={() => answerQuestion(question.id, option)}
-                        dir="auto"
-                        className={cn(
-                          "rounded-md border px-3 py-2 text-left text-sm transition-colors",
-                          !done && "hover:bg-accent",
-                          selected && !done && "border-primary bg-accent",
-                          done &&
-                            isAnswer &&
-                            "border-emerald-600 bg-emerald-600/10",
-                          done &&
-                            selected &&
-                            !isAnswer &&
-                            "border-destructive bg-destructive/10"
-                        )}
-                      >
-                        {convert(option)}
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : (
-                <Textarea
-                  value={answers[question.id] ?? question.userAnswer ?? ""}
-                  onChange={(event) =>
-                    answerQuestion(question.id, event.target.value)
-                  }
-                  disabled={done}
-                  rows={2}
-                  dir="auto"
-                  placeholder="Your answer…"
-                />
-              )}
-              {done && (
-                <div
-                  className={cn(
-                    "mt-3 rounded-md border p-2.5 text-sm",
-                    question.isCorrect
-                      ? "border-emerald-600/50 bg-emerald-600/10"
-                      : "border-destructive/50 bg-destructive/10"
-                  )}
-                >
-                  <p className="flex items-center gap-1.5 font-medium">
-                    {question.isCorrect ? (
-                      <>
-                        <Check className="h-4 w-4 text-emerald-600" /> Correct
-                      </>
-                    ) : (
-                      <>
-                        <X className="h-4 w-4 text-destructive" /> Incorrect
-                      </>
-                    )}
-                  </p>
-                  {!question.isCorrect && question.correctAnswer && (
-                    <p className="mt-1">
-                      Expected:{" "}
-                      <span dir="auto">{convert(question.correctAnswer)}</span>
-                    </p>
-                  )}
-                  {question.feedback && (
-                    <p className="mt-1 text-muted-foreground">
-                      {convert(question.feedback)}
-                    </p>
-                  )}
-                </div>
-              )}
-            </li>
+            <ComprehensionQuestionCard
+              key={question.id}
+              index={index}
+              question={question}
+              convert={convert}
+              target={translationTarget}
+              done={done}
+              answer={answers[question.id] ?? question.userAnswer}
+              onAnswer={(value) => answerQuestion(question.id, value)}
+              translateRequested={
+                !sameLanguage &&
+                (translateAll
+                  ? !hiddenQuestionIds.includes(question.id)
+                  : translatedQuestionIds.includes(question.id))
+              }
+              onToggleTranslate={() => toggleQuestionTranslation(question.id)}
+              translateDisabled={sameLanguage}
+              translationFor={(lineKey) =>
+                translationById.get(`${question.id}:${lineKey}`)
+              }
+            />
           ))}
         </ol>
 

@@ -51,7 +51,10 @@ built-in voices and on-device translator as offline fallbacks.
     restaurant, directions, grammar questions, daily life).
   - **Reading comprehension** — AI-generated multiple-choice and short-answer
     questions about your articles, with AI grading and feedback. Quizzes are
-    saved and can be reviewed, retaken or deleted.
+    saved and can be reviewed, retaken or deleted. A target-language selector
+    (default English, shared with the reader) translates each question, its
+    options, the expected answer and the feedback, for one question or all at
+    once.
 - **Backup & restore** — export all articles, vocabulary, notes, chats, quizzes
   and progress to a JSON file from Settings and merge a backup back in.
 - **PWA** — installable, offline-first (service worker + runtime caching),
