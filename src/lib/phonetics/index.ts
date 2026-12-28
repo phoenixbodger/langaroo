@@ -73,4 +73,22 @@ export async function convertToPhonetics(
   }
 }
 
+/**
+ * Phonetics for a single word or short phrase, e.g. to prefill a vocabulary
+ * entry. Returns an empty string when no phonetic transcription is available.
+ */
+export async function suggestWordPhonetics(
+  language: LanguageCode,
+  text: string
+): Promise<string> {
+  const value = text.trim();
+  if (!value) return "";
+  const result = await convertToPhonetics(language, value);
+  return result.runs
+    .filter((run) => run.isWord && run.phonetic)
+    .map((run) => run.phonetic)
+    .join(" ")
+    .trim();
+}
+
 export { buildIdentityRuns };

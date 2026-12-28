@@ -11,6 +11,7 @@ import {
   type ArticleImportValues,
 } from "@/components/articles/ArticleImportDialog";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { GenerateVocabularyDialog } from "@/components/vocabulary/GenerateVocabularyDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -43,6 +44,7 @@ function ArticlesContent() {
   const [editing, setEditing] = useState<Article | null>(null);
   const [draft, setDraft] = useState<Partial<ArticleInput> | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [vocabArticle, setVocabArticle] = useState<Article | null>(null);
 
   function openCreate(nextDraft: Partial<ArticleInput> | null = null) {
     setEditing(null);
@@ -233,6 +235,7 @@ function ArticlesContent() {
               article={article}
               onEdit={openEdit}
               onDelete={handleDelete}
+              onGenerateVocabulary={setVocabArticle}
             />
           ))}
         </div>
@@ -253,6 +256,14 @@ function ArticlesContent() {
         defaultLanguage={activeLanguage}
         onImport={handleImport}
         onEditInForm={handleImportEdit}
+      />
+
+      <GenerateVocabularyDialog
+        open={vocabArticle !== null}
+        onOpenChange={(open) => {
+          if (!open) setVocabArticle(null);
+        }}
+        article={vocabArticle}
       />
     </div>
   );

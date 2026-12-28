@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -39,6 +39,7 @@ import type {
   VocabularyList,
   VocabularyWordInput,
 } from "@/types";
+import { GenerateVocabularyDialog } from "@/components/vocabulary/GenerateVocabularyDialog";
 import { AddWordDialog } from "./AddWordDialog";
 import { ReaderControls } from "./ReaderControls";
 import { SentenceView } from "./SentenceView";
@@ -229,6 +230,7 @@ export function ReaderView({ article }: { article: Article }) {
 
   // Click-a-word vocabulary saving
   const [vocabLists, setVocabLists] = useState<VocabularyList[]>([]);
+  const [vocabOpen, setVocabOpen] = useState(false);
   const [pendingWord, setPendingWord] = useState<{
     term: string;
     phonetic: string;
@@ -297,18 +299,28 @@ export function ReaderView({ article }: { article: Article }) {
 
   return (
     <div className="mx-auto w-full max-w-4xl p-4 sm:p-6">
-      <div className="mb-3 flex items-center justify-between gap-2">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <Button variant="ghost" size="sm" asChild>
           <Link href="/reader">
             <ChevronLeft className="h-4 w-4" /> All articles
           </Link>
         </Button>
-        <Badge variant="secondary">
-          <span aria-hidden className="mr-1">
-            {language.flag}
-          </span>
-          {language.nativeName}
-        </Badge>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setVocabOpen(true)}
+            aria-label={`Generate vocabulary from ${article.title}`}
+          >
+            <Sparkles className="h-4 w-4" /> Generate vocabulary
+          </Button>
+          <Badge variant="secondary">
+            <span aria-hidden className="mr-1">
+              {language.flag}
+            </span>
+            {language.nativeName}
+          </Badge>
+        </div>
       </div>
 
       <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
@@ -503,6 +515,17 @@ export function ReaderView({ article }: { article: Article }) {
         lists={vocabLists}
         onSubmit={handleSaveWord}
         onCreateList={handleCreateList}
+      />
+
+      <GenerateVocabularyDialog
+        open={vocabOpen}
+        onOpenChange={setVocabOpen}
+        article={article}
+        onCreated={({ list }) =>
+          setVocabLists((prev) =>
+            prev.some((item) => item.id === list.id) ? prev : [list, ...prev]
+          )
+        }
       />
     </div>
   );

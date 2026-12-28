@@ -16,7 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { getLanguage } from "@/lib/constants";
-import { convertToPhonetics } from "@/lib/phonetics";
+import { suggestWordPhonetics } from "@/lib/phonetics";
 import { parseTags } from "@/lib/utils";
 import type {
   LanguageCode,
@@ -67,17 +67,6 @@ export function WordForm({
     setSaving(false);
   }, [open, word]);
 
-  async function suggestPhonetics(target: string): Promise<string> {
-    const value = target.trim();
-    if (!value) return "";
-    const result = await convertToPhonetics(language, value);
-    return result.runs
-      .filter((run) => run.isWord && run.phonetic)
-      .map((run) => run.phonetic)
-      .join(" ")
-      .trim();
-  }
-
   async function handleSuggest() {
     if (!term.trim()) {
       setError("Enter the word first.");
@@ -85,7 +74,7 @@ export function WordForm({
     }
     setSuggesting(true);
     try {
-      const suggestion = await suggestPhonetics(term);
+      const suggestion = await suggestWordPhonetics(language, term);
       if (suggestion) setPhonetics(suggestion);
       else toast.info("No phonetic transcription available for this word.");
     } finally {
@@ -107,7 +96,7 @@ export function WordForm({
     try {
       let finalPhonetics = phonetics.trim();
       if (!finalPhonetics) {
-        finalPhonetics = await suggestPhonetics(term);
+        finalPhonetics = await suggestWordPhonetics(language, term);
       }
       await onSubmit({
         listId,

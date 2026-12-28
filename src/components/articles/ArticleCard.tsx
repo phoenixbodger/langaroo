@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { BookOpen, Pencil, Trash2 } from "lucide-react";
+import { BookOpen, Pencil, Sparkles, Trash2 } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -31,9 +31,15 @@ interface ArticleCardProps {
   article: Article;
   onEdit: (article: Article) => void;
   onDelete: (article: Article) => void;
+  onGenerateVocabulary: (article: Article) => void;
 }
 
-export function ArticleCard({ article, onEdit, onDelete }: ArticleCardProps) {
+export function ArticleCard({
+  article,
+  onEdit,
+  onDelete,
+  onGenerateVocabulary,
+}: ArticleCardProps) {
   const language = getLanguage(article.language);
 
   return (
@@ -80,6 +86,15 @@ export function ArticleCard({ article, onEdit, onDelete }: ArticleCardProps) {
           <Link href={`/reader?id=${article.id}`}>
             <BookOpen className="h-4 w-4" /> Read
           </Link>
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => onGenerateVocabulary(article)}
+          aria-label={`Generate vocabulary from ${article.title}`}
+          title="Generate vocabulary"
+        >
+          <Sparkles className="h-4 w-4" />
         </Button>
         <Button
           size="sm"

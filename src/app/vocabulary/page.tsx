@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Bookmark, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -31,7 +32,9 @@ import type {
   VocabularyWordInput,
 } from "@/types";
 
-export default function VocabularyPage() {
+function VocabularyContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const hydrated = useHydrated();
   const activeLanguage = useSettingsStore((state) => state.activeLanguage);
   const {
@@ -58,6 +61,16 @@ export default function VocabularyPage() {
   useEffect(() => {
     if (hydrated) setFilterLang(activeLanguage);
   }, [hydrated, activeLanguage]);
+
+  // /vocabulary?list=<id> opens that list directly (e.g. after AI generation)
+  const requestedListId = searchParams.get("list");
+  useEffect(() => {
+    if (!requestedListId || loading) return;
+    if (lists.some((list) => list.id === requestedListId)) {
+      setSelectedListId(requestedListId);
+    }
+    router.replace("/vocabulary", { scroll: false });
+  }, [requestedListId, loading, lists, router]);
 
   const wordsByList = useMemo(() => {
     const map = new Map<string, VocabularyWord[]>();
@@ -291,5 +304,13 @@ export default function VocabularyPage() {
         onSubmit={handleListSubmit}
       />
     </div>
+  );
+}
+
+export default function VocabularyPage() {
+  return (
+    <Suspense fallback={<div className="p-6" />}>
+      <VocabularyContent />
+    </Suspense>
   );
 }

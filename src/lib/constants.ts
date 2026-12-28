@@ -170,7 +170,7 @@ export const AI_PROVIDERS: AIProviderPreset[] = [
     models: ["gemini-helium", "gemini-4-neon", "gemini-4-carbon"],
     requiresApiKey: true,
     description:
-      "Google AI Studio (Gemini) key via the OpenAI-compatible endpoint. Used for lessons, chat and comprehension.",
+      "Google AI Studio (Gemini) key via the OpenAI-compatible endpoint. Used for lessons, chat, comprehension and vocabulary generation.",
   },
   {
     id: "openrouter",

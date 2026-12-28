@@ -1,7 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { BookOpen, Plus } from "lucide-react";
+import { BookOpen, Plus, Sparkles } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,11 +13,13 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { GenerateVocabularyDialog } from "@/components/vocabulary/GenerateVocabularyDialog";
 import { useArticles } from "@/hooks/useArticles";
 import { useHydrated } from "@/hooks/useHydrated";
 import { getLanguage, SAMPLE_ARTICLE_ID } from "@/lib/constants";
 import { excerpt, formatRelativeTime } from "@/lib/utils";
 import { useSettingsStore } from "@/stores/settings-store";
+import type { Article } from "@/types";
 
 /** Shown when the reader has no article selected */
 export function ArticlePicker() {
@@ -24,6 +27,7 @@ export function ArticlePicker() {
   const activeLanguage = useSettingsStore((state) => state.activeLanguage);
   const activeLanguageDef = getLanguage(activeLanguage);
   const { articles, loading } = useArticles();
+  const [vocabArticle, setVocabArticle] = useState<Article | null>(null);
 
   return (
     <div className="mx-auto w-full max-w-4xl p-4 sm:p-6">
@@ -71,37 +75,58 @@ export function ArticlePicker() {
           {articles.map((article) => {
             const language = getLanguage(article.language);
             return (
-              <Link
+              <Card
                 key={article.id}
-                href={`/reader?id=${article.id}`}
-                className="group block"
+                className="transition-colors hover:border-primary/50"
               >
-                <Card className="transition-colors group-hover:border-primary/50">
-                  <CardHeader className="py-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <CardTitle className="text-base">
+                <CardHeader className="py-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <Link
+                      href={`/reader?id=${article.id}`}
+                      className="group min-w-0 flex-1"
+                    >
+                      <CardTitle className="text-base group-hover:underline">
                         {article.title}
                       </CardTitle>
+                      <CardDescription className="mt-1.5">
+                        {excerpt(article.content, 100)}
+                      </CardDescription>
+                      <p className="mt-1.5 text-xs text-muted-foreground">
+                        Updated {formatRelativeTime(article.updatedAt)}
+                      </p>
+                    </Link>
+                    <div className="flex shrink-0 items-center gap-2">
                       <Badge variant="secondary" className="shrink-0">
                         <span aria-hidden className="mr-1">
                           {language.flag}
                         </span>
                         {language.nativeName}
                       </Badge>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setVocabArticle(article)}
+                        aria-label={`Generate vocabulary from ${article.title}`}
+                        title="Generate vocabulary"
+                      >
+                        <Sparkles className="h-4 w-4" />
+                      </Button>
                     </div>
-                    <CardDescription>
-                      {excerpt(article.content, 100)}
-                    </CardDescription>
-                    <p className="text-xs text-muted-foreground">
-                      Updated {formatRelativeTime(article.updatedAt)}
-                    </p>
-                  </CardHeader>
-                </Card>
-              </Link>
+                  </div>
+                </CardHeader>
+              </Card>
             );
           })}
         </div>
       )}
+
+      <GenerateVocabularyDialog
+        open={vocabArticle !== null}
+        onOpenChange={(open) => {
+          if (!open) setVocabArticle(null);
+        }}
+        article={vocabArticle}
+      />
     </div>
   );
 }
