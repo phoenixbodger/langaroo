@@ -1,7 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { BookOpen, Pencil, Sparkles, Trash2 } from "lucide-react";
+import {
+  BookOpen,
+  Pencil,
+  Sparkles,
+  SpellCheck,
+  Trash2,
+} from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -32,6 +38,8 @@ interface ArticleCardProps {
   onEdit: (article: Article) => void;
   onDelete: (article: Article) => void;
   onGenerateVocabulary: (article: Article) => void;
+  /** Opens the grammar page and starts a grammar review of this article */
+  onReviewGrammar?: (article: Article) => void;
 }
 
 export function ArticleCard({
@@ -39,6 +47,7 @@ export function ArticleCard({
   onEdit,
   onDelete,
   onGenerateVocabulary,
+  onReviewGrammar,
 }: ArticleCardProps) {
   const language = getLanguage(article.language);
 
@@ -96,6 +105,17 @@ export function ArticleCard({
         >
           <Sparkles className="h-4 w-4" />
         </Button>
+        {onReviewGrammar && (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => onReviewGrammar(article)}
+            aria-label={`Review grammar in ${article.title}`}
+            title="Review grammar"
+          >
+            <SpellCheck className="h-4 w-4" />
+          </Button>
+        )}
         <Button
           size="sm"
           variant="ghost"

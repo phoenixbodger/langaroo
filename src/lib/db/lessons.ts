@@ -3,6 +3,7 @@ import type {
   ChatMessage,
   ChatSession,
   ComprehensionQuiz,
+  GrammarReview,
   LanguageCode,
   LessonProgress,
 } from "@/types";
@@ -150,4 +151,37 @@ export async function updateQuiz(
 
 export async function deleteQuiz(id: string): Promise<void> {
   await db.comprehensionQuizzes.delete(id);
+}
+
+/* --------------------------- Grammar reviews --------------------------- */
+
+export async function listGrammarReviews(
+  articleId?: string
+): Promise<GrammarReview[]> {
+  const all = articleId
+    ? await db.grammarReviews.where("articleId").equals(articleId).toArray()
+    : await db.grammarReviews.toArray();
+  return all.sort((a, b) => b.createdAt - a.createdAt);
+}
+
+export async function getGrammarReview(
+  id: string
+): Promise<GrammarReview | undefined> {
+  return db.grammarReviews.get(id);
+}
+
+export async function saveGrammarReview(
+  review: Omit<GrammarReview, "id" | "createdAt">
+): Promise<GrammarReview> {
+  const record: GrammarReview = {
+    ...review,
+    id: createId(),
+    createdAt: Date.now(),
+  };
+  await db.grammarReviews.add(record);
+  return record;
+}
+
+export async function deleteGrammarReview(id: string): Promise<void> {
+  await db.grammarReviews.delete(id);
 }

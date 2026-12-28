@@ -236,6 +236,9 @@ function ArticlesContent() {
               onEdit={openEdit}
               onDelete={handleDelete}
               onGenerateVocabulary={setVocabArticle}
+              onReviewGrammar={(article) =>
+                router.push(`/lessons/grammar?article=${article.id}`)
+              }
             />
           ))}
         </div>

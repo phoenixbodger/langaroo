@@ -43,8 +43,13 @@ built-in voices and on-device translator as offline fallbacks.
 - **References** — built-in pronunciation + grammar guides for every language
   and general IPA/study references, plus your own Markdown notes.
 - **Lessons**
-  - **Grammar** — built-in interactive lessons for each language and
-    AI-generated exercise sets on any topic. Chinese lessons follow the
+  - **Grammar** — built-in interactive lessons for each language,
+    AI-generated exercise sets on any topic, and grammar reviews of a chosen
+    article: pick an article and the AI explains the grammar points used in
+    the text (with quotes from it) and adds practice exercises. Reviews are
+    saved locally so they can be reopened, retaken or deleted, and each
+    article card has a **Review grammar** shortcut that opens the grammar
+    page and starts a review. Chinese lessons and reviews follow the
     Simplified/Traditional script setting (selectable on the page or in
     Settings → Chinese text).
   - **AI Chat** — streaming tutor conversations with scenarios (free talk,
@@ -55,8 +60,9 @@ built-in voices and on-device translator as offline fallbacks.
     (default English, shared with the reader) translates each question, its
     options, the expected answer and the feedback, for one question or all at
     once.
-- **Backup & restore** — export all articles, vocabulary, notes, chats, quizzes
-  and progress to a JSON file from Settings and merge a backup back in.
+- **Backup & restore** — export all articles, vocabulary, notes, chats, quizzes,
+  grammar reviews and progress to a JSON file from Settings and merge a backup
+  back in.
 - **PWA** — installable, offline-first (service worker + runtime caching),
   with an offline fallback page and install prompt.
 
@@ -126,8 +132,9 @@ Open **Settings → AI provider** and pick one:
 The key and endpoint are stored in `localStorage` on your device and only sent
 to that endpoint.
 
-The AI provider is used for grammar exercises, comprehension quizzes, tutor
-chat, vocabulary generation and the AI translation fallback. **Settings →
+The AI provider is used for grammar exercises, article grammar reviews,
+comprehension quizzes, tutor chat, vocabulary generation and the AI
+translation fallback. **Settings →
 Translation** chooses the
 translation engine (Auto tries Azure Translator, then the AI provider, then
 the on-device translator) and holds the Azure Translator key + region.

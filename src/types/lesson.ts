@@ -72,6 +72,22 @@ export interface QuizQuestion {
   feedback?: string;
 }
 
+/**
+ * A grammar review generated from one of the user's articles: an explanation
+ * of the grammar points found in the text plus practice exercises.
+ */
+export interface GrammarReview {
+  id: string;
+  articleId: string;
+  language: LanguageCode;
+  /** One-paragraph overview shown under the heading */
+  summary: string;
+  /** Markdown explanation of the grammar points found in the article */
+  content: string;
+  exercises: LessonExercise[];
+  createdAt: number;
+}
+
 export interface ComprehensionQuiz {
   id: string;
   articleId: string;

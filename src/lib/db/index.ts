@@ -3,6 +3,7 @@ import type {
   Article,
   ChatSession,
   ComprehensionQuiz,
+  GrammarReview,
   LessonProgress,
   PhoneticCacheEntry,
   Reference,
@@ -23,6 +24,7 @@ export class LangarooDB extends Dexie {
   lessonProgress!: Table<LessonProgress, string>;
   chatSessions!: Table<ChatSession, string>;
   comprehensionQuizzes!: Table<ComprehensionQuiz, string>;
+  grammarReviews!: Table<GrammarReview, string>;
   phoneticCache!: Table<PhoneticCacheEntry, string>;
   translationCache!: Table<TranslationCacheEntry, string>;
 
@@ -40,6 +42,9 @@ export class LangarooDB extends Dexie {
     });
     this.version(2).stores({
       translationCache: "key, createdAt",
+    });
+    this.version(3).stores({
+      grammarReviews: "id, articleId, language, createdAt",
     });
   }
 }

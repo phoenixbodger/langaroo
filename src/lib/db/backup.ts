@@ -3,6 +3,7 @@ import type {
   Article,
   ChatSession,
   ComprehensionQuiz,
+  GrammarReview,
   LessonProgress,
   Reference,
   VocabularyList,
@@ -19,6 +20,7 @@ export interface BackupCollections {
   lessonProgress: LessonProgress[];
   chatSessions: ChatSession[];
   comprehensionQuizzes: ComprehensionQuiz[];
+  grammarReviews: GrammarReview[];
 }
 
 export interface LangarooBackup {
@@ -39,6 +41,7 @@ export async function exportBackup(): Promise<LangarooBackup> {
     lessonProgress,
     chatSessions,
     comprehensionQuizzes,
+    grammarReviews,
   ] = await Promise.all([
     db.articles.toArray(),
     db.vocabularyLists.toArray(),
@@ -47,6 +50,7 @@ export async function exportBackup(): Promise<LangarooBackup> {
     db.lessonProgress.toArray(),
     db.chatSessions.toArray(),
     db.comprehensionQuizzes.toArray(),
+    db.grammarReviews.toArray(),
   ]);
 
   const data: BackupCollections = {
@@ -58,6 +62,7 @@ export async function exportBackup(): Promise<LangarooBackup> {
     lessonProgress,
     chatSessions,
     comprehensionQuizzes,
+    grammarReviews,
   };
 
   const counts = Object.fromEntries(
@@ -175,6 +180,12 @@ export async function importBackup(input: unknown): Promise<ImportSummary> {
   if (quizzes) {
     await db.comprehensionQuizzes.bulkPut(quizzes);
     summary.comprehensionQuizzes = quizzes.length;
+  }
+
+  const reviews = validRecords<GrammarReview>(data.grammarReviews, "id");
+  if (reviews) {
+    await db.grammarReviews.bulkPut(reviews);
+    summary.grammarReviews = reviews.length;
   }
 
   return summary;
