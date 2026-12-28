@@ -46,7 +46,12 @@ built-in voices and on-device translator as offline fallbacks.
   - **Grammar** — built-in interactive lessons for each language,
     AI-generated exercise sets on any topic, and grammar reviews of a chosen
     article: pick an article and the AI explains the grammar points used in
-    the text (with quotes from it) and adds practice exercises. Reviews are
+    the text (with quotes from it) and adds practice exercises. Generated
+    fill-in-the-blank prompts always show a blank instead of the answer,
+    translations accept any correct alternative, and free-text answers that
+    don't match exactly are graded by the AI with feedback that points at the
+    mistake and how to fix it (falling back to exact grading when no AI is
+    available). Reviews are
     saved locally so they can be reopened, retaken or deleted, and each
     article card has a **Review grammar** shortcut that opens the grammar
     page and starts a review. Chinese lessons and reviews follow the

@@ -222,11 +222,14 @@ export function parseTranslationResponse(
   return null;
 }
 
-/** Case/whitespace/punctuation-insensitive comparison for answers */
+/**
+ * Case/whitespace/punctuation-insensitive comparison for answers. Any Unicode
+ * punctuation is ignored, so full-width and CJK marks (。、…“”) match too.
+ */
 export function normalizeAnswer(value: string): string {
   return value
     .trim()
     .toLowerCase()
-    .replace(/[¿?¡!.,;:«»"']/g, "")
+    .replace(/\p{P}+/gu, "")
     .replace(/\s+/g, " ");
 }

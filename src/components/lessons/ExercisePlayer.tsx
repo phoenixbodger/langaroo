@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, ChevronRight, RotateCcw, X } from "lucide-react";
+import { Check, ChevronRight, Loader2, RotateCcw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
@@ -9,12 +9,28 @@ import { isAnswerCorrect } from "@/lib/lessons/answers";
 import { cn } from "@/lib/utils";
 import type { LessonExercise } from "@/types";
 
+/** Outcome of grading one free-text answer with the AI */
+export interface ExerciseGradeResult {
+  correct: boolean;
+  /** Short feedback in the explanation language */
+  feedback?: string;
+}
+
 interface ExercisePlayerProps {
   exercises: LessonExercise[];
   onComplete: (score: number) => void;
   onExit?: () => void;
   /** Display conversion for prompts/answers (e.g. Simplified ↔ Traditional) */
   convert?: (text: string) => string;
+  /**
+   * Optional lenient grader for free-text answers that fail the local exact
+   * match (e.g. a valid alternative translation). Return null when AI grading
+   * is unavailable so the player falls back to the local grading.
+   */
+  gradeAnswer?: (
+    exercise: LessonExercise,
+    given: string
+  ) => Promise<ExerciseGradeResult | null>;
 }
 
 const identityConvert = (text: string) => text;
@@ -24,23 +40,51 @@ export function ExercisePlayer({
   onComplete,
   onExit,
   convert = identityConvert,
+  gradeAnswer,
 }: ExercisePlayerProps) {
   const [index, setIndex] = useState(0);
   const [value, setValue] = useState("");
   const [checked, setChecked] = useState(false);
   const [wasCorrect, setWasCorrect] = useState(false);
+  const [grading, setGrading] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
   const [correctCount, setCorrectCount] = useState(0);
   const [done, setDone] = useState(false);
 
   const exercise = exercises[index];
   const total = exercises.length;
 
-  function handleCheck() {
-    if (!exercise || !value.trim()) return;
-    const correct = isAnswerCorrect(value, exercise.answer, convert);
-    setWasCorrect(correct);
+  async function handleCheck() {
+    if (!exercise || !value.trim() || grading) return;
+    // Fast path: an exact (normalized) match costs nothing and works offline.
+    if (isAnswerCorrect(value, exercise.answer, convert)) {
+      setWasCorrect(true);
+      setChecked(true);
+      setCorrectCount((count) => count + 1);
+      return;
+    }
+    // Free-text answers that miss the exact match get a lenient grader when
+    // one is available: valid alternatives count and feedback explains the
+    // learner's own mistake. Multiple-choice options stay purely local.
+    if (exercise.type !== "multiple-choice" && gradeAnswer) {
+      setGrading(true);
+      let result: ExerciseGradeResult | null = null;
+      try {
+        result = await gradeAnswer(exercise, value);
+      } catch (error) {
+        console.error("AI grading failed, using local grading", error);
+      }
+      setGrading(false);
+      if (result) {
+        setWasCorrect(result.correct);
+        setFeedback(result.feedback ?? null);
+        setChecked(true);
+        if (result.correct) setCorrectCount((count) => count + 1);
+        return;
+      }
+    }
+    setWasCorrect(false);
     setChecked(true);
-    if (correct) setCorrectCount((count) => count + 1);
   }
 
   function handleNext() {
@@ -53,6 +97,7 @@ export function ExercisePlayer({
     setValue("");
     setChecked(false);
     setWasCorrect(false);
+    setFeedback(null);
   }
 
   function handleRestart() {
@@ -60,6 +105,7 @@ export function ExercisePlayer({
     setValue("");
     setChecked(false);
     setWasCorrect(false);
+    setFeedback(null);
     setCorrectCount(0);
     setDone(false);
   }
@@ -135,9 +181,9 @@ export function ExercisePlayer({
           value={value}
           onChange={(event) => setValue(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "Enter" && !checked) handleCheck();
+            if (event.key === "Enter" && !checked) void handleCheck();
           }}
-          disabled={checked}
+          disabled={checked || grading}
           dir="auto"
           placeholder="Type your answer…"
           className="text-base"
@@ -173,6 +219,11 @@ export function ExercisePlayer({
               </span>
             </p>
           )}
+          {feedback && (
+            <p className="mt-1" dir="auto">
+              {convert(feedback)}
+            </p>
+          )}
           {exercise.explanation && (
             <p className="mt-1 text-muted-foreground">
               {convert(exercise.explanation)}
@@ -183,8 +234,17 @@ export function ExercisePlayer({
 
       <div className="mt-5 flex justify-end gap-2">
         {!checked ? (
-          <Button onClick={handleCheck} disabled={!value.trim()}>
-            Check
+          <Button
+            onClick={() => void handleCheck()}
+            disabled={!value.trim() || grading}
+          >
+            {grading ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" /> Checking…
+              </>
+            ) : (
+              "Check"
+            )}
           </Button>
         ) : (
           <Button onClick={handleNext}>

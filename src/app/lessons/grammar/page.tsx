@@ -13,7 +13,10 @@ import {
 import { toast } from "sonner";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ChineseScriptSelect } from "@/components/lessons/ChineseScriptSelect";
-import { ExercisePlayer } from "@/components/lessons/ExercisePlayer";
+import {
+  ExercisePlayer,
+  type ExerciseGradeResult,
+} from "@/components/lessons/ExercisePlayer";
 import { Markdown } from "@/components/markdown/Markdown";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -39,10 +42,12 @@ import { useHydrated } from "@/hooks/useHydrated";
 import { chatCompletion, isAIConfigured } from "@/lib/ai/client";
 import {
   buildArticleGrammarMessages,
+  buildExerciseGradingMessages,
   buildExerciseMessages,
   parseGeneratedExercises,
   parseGeneratedGrammarReview,
 } from "@/lib/ai/exercises";
+import { parseGradingResults } from "@/lib/ai/prompts";
 import {
   DEFAULT_TRANSLATION_TARGET,
   getLanguage,
@@ -63,6 +68,7 @@ import type {
   Article,
   GrammarLesson,
   GrammarReview,
+  LanguageCode,
   LessonExercise,
   LessonProgress,
 } from "@/types";
@@ -126,6 +132,8 @@ export default function GrammarLessonsPage() {
         ?.label ?? "English",
     [translationTarget]
   );
+
+  const aiReady = isAIConfigured(aiSettings);
 
   const selectedContent = useMemo(
     () => (selected ? convert(selected.content) : ""),
@@ -263,6 +271,44 @@ export default function GrammarLessonsPage() {
     }
   }
 
+  /**
+   * Grade a free-text exercise answer with the AI after the local exact match
+   * failed: accepts valid alternatives and explains the learner's own mistake.
+   * Returns null when AI grading is unavailable so the player falls back to
+   * the local grading.
+   */
+  async function gradeExerciseAnswer(
+    languageCode: LanguageCode,
+    exercise: LessonExercise,
+    given: string
+  ): Promise<ExerciseGradeResult | null> {
+    try {
+      const raw = await chatCompletion({
+        settings: aiSettings,
+        messages: buildExerciseGradingMessages(
+          languageCode,
+          [
+            {
+              prompt: convert(exercise.prompt),
+              expected: convert(exercise.answer),
+              explanation: exercise.explanation
+                ? convert(exercise.explanation)
+                : undefined,
+              answer: convert(given),
+            },
+          ],
+          explanationLabel
+        ),
+      });
+      const result = parseGradingResults(raw).find((item) => item.index === 0);
+      if (!result) return null;
+      return { correct: result.correct, feedback: result.feedback || undefined };
+    } catch (err) {
+      console.error("AI grading failed, using local grading", err);
+      return null;
+    }
+  }
+
   if (selected) {
     return (
       <div className="mx-auto w-full max-w-3xl p-4 sm:p-6">
@@ -329,6 +375,12 @@ export default function GrammarLessonsPage() {
           key={`${aiTopic}-${aiExercises.length}`}
           exercises={aiExercises}
           convert={convert}
+          gradeAnswer={
+            aiReady
+              ? (exercise, given) =>
+                  gradeExerciseAnswer(activeLanguage, exercise, given)
+              : undefined
+          }
           onComplete={(score) => {
             toast.success(`Practice complete — ${score}%`);
           }}
@@ -390,6 +442,12 @@ export default function GrammarLessonsPage() {
             key={review.id}
             exercises={review.exercises}
             convert={convert}
+            gradeAnswer={
+              aiReady
+                ? (exercise, given) =>
+                    gradeExerciseAnswer(review.language, exercise, given)
+                : undefined
+            }
             onComplete={(score) => {
               void handleReviewComplete(review, score);
             }}
@@ -404,8 +462,6 @@ export default function GrammarLessonsPage() {
       </div>
     );
   }
-
-  const aiReady = isAIConfigured(aiSettings);
 
   return (
     <div className="mx-auto w-full max-w-4xl p-4 sm:p-6">

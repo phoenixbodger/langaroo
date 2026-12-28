@@ -13,6 +13,11 @@ describe("isAnswerCorrect", () => {
     expect(isAnswerCorrect("我学习中文", "我学中文")).toBe(false);
   });
 
+  it("ignores CJK punctuation when comparing answers", () => {
+    expect(isAnswerCorrect("我学中文。", "我学中文")).toBe(true);
+    expect(isAnswerCorrect("我学中文", "我学中文。 | 我学习中文。")).toBe(true);
+  });
+
   it("treats empty answers as incorrect", () => {
     expect(isAnswerCorrect("", "hola")).toBe(false);
     expect(isAnswerCorrect("   ", "hola")).toBe(false);

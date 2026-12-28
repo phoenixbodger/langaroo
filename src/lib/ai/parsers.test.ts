@@ -14,6 +14,13 @@ describe("normalizeAnswer", () => {
   it("ignores case, punctuation and extra spaces", () => {
     expect(normalizeAnswer("  ¡Hola,  mundo! ")).toBe("hola mundo");
   });
+
+  it("ignores full-width and CJK punctuation", () => {
+    expect(normalizeAnswer("你好，世界。")).toBe("你好世界");
+    expect(normalizeAnswer("Hola… mundo — ¿qué tal?")).toBe(
+      "hola mundo qué tal"
+    );
+  });
 });
 
 describe("extractJson", () => {
@@ -60,15 +67,21 @@ describe("parseGradingResults", () => {
 });
 
 describe("parseGeneratedExercises", () => {
-  it("parses exercises and falls back on unknown types", () => {
+  it("parses exercises and drops unusable items", () => {
     const raw =
       '[{"type":"multiple-choice","prompt":"Pick one","options":["a","b"],"answer":"a","explanation":"Because"},{"type":"weird","prompt":"Fill","answer":"x"},{"prompt":"No answer"}]';
     const exercises = parseGeneratedExercises(raw);
-    expect(exercises).toHaveLength(2);
+    expect(exercises).toHaveLength(1);
     expect(exercises[0].type).toBe("multiple-choice");
     expect(exercises[0].options).toEqual(["a", "b"]);
-    expect(exercises[1].type).toBe("multiple-choice");
-    expect(exercises[1].options).toBeUndefined();
+    expect(exercises[0].explanation).toBe("Because");
+  });
+
+  it("falls back to multiple-choice for unknown types with usable options", () => {
+    const raw = '[{"type":"weird","prompt":"Pick","options":["x","y"],"answer":"x"}]';
+    const exercises = parseGeneratedExercises(raw);
+    expect(exercises).toHaveLength(1);
+    expect(exercises[0].type).toBe("multiple-choice");
   });
 });
 
