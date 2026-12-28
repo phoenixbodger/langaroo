@@ -47,7 +47,11 @@ import {
 } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { useHydrated } from "@/hooks/useHydrated";
-import { isUsingSharedApiKey } from "@/lib/ai/client";
+import {
+  chatCompletion,
+  isAIConfigured,
+  isUsingSharedApiKey,
+} from "@/lib/ai/client";
 import {
   AI_PROVIDERS,
   CHINESE_SCRIPTS,
@@ -142,7 +146,29 @@ export default function SettingsPage() {
   const [showTranslatorKey, setShowTranslatorKey] = useState(false);
   const [testingSpeech, setTestingSpeech] = useState(false);
   const [testingTranslator, setTestingTranslator] = useState(false);
+  const [testingAI, setTestingAI] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  async function handleTestAI() {
+    setTestingAI(true);
+    try {
+      if (!isAIConfigured(ai)) {
+        throw new Error("Set a base URL and model first.");
+      }
+      const reply = await chatCompletion({
+        settings: { ...ai, temperature: 0 },
+        messages: [{ role: "user", content: "Reply with the single word OK." }],
+      });
+      const trimmed = reply.trim();
+      toast.success(
+        `AI works (${ai.model})${trimmed ? `: “${trimmed.slice(0, 40)}”` : ""}`
+      );
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "AI test failed.");
+    } finally {
+      setTestingAI(false);
+    }
+  }
 
   async function handleTestSpeech() {
     setTestingSpeech(true);
@@ -405,6 +431,19 @@ export default function SettingsPage() {
               }}
             >
               Reset to defaults
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void handleTestAI()}
+              disabled={testingAI}
+            >
+              {testingAI ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <BadgeCheck className="h-4 w-4" />
+              )}
+              Test AI
             </Button>
             <span className="text-xs text-muted-foreground">
               Changes are saved automatically.

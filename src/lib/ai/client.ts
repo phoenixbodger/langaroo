@@ -42,7 +42,7 @@ const GOOGLE_AI_HOST = "generativelanguage.googleapis.com";
  * unavailable: exhausted quota/rate limit, unknown model or temporary outage.
  */
 const GOOGLE_FALLBACK_MODELS: Record<string, string> = {
-  "gemma-4-31b": "gemini-3.5-flash-lite",
+  "gemini-3.5-flash-lite": "gemma-4-31b",
 };
 
 /** HTTP statuses where switching to the backup model can succeed */
@@ -173,10 +173,14 @@ export async function chatCompletion({
     const canFallBack =
       attempt < models.length - 1 && FALLBACK_STATUSES.has(response.status);
     if (canFallBack) continue;
+    const modelHint =
+      response.status === 404
+        ? ` The model "${model}" was not found at ${baseUrl} — it may not exist or may not be available on this endpoint. Choose another model in Settings.`
+        : "";
     throw new AIError(
       `AI request failed (${response.status} ${response.statusText})${
         attempt > 0 ? ` (backup model ${model})` : ""
-      }. ${detail.slice(0, 300)}`
+      }. ${detail.slice(0, 300)}${modelHint}`
     );
   }
 

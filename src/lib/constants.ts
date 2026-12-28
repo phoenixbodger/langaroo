@@ -167,10 +167,10 @@ export const AI_PROVIDERS: AIProviderPreset[] = [
     id: "google",
     label: "Google Gemini",
     baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
-    models: ["gemma-4-31b", "gemini-3.5-flash-lite"],
+    models: ["gemini-3.5-flash-lite", "gemma-4-31b"],
     requiresApiKey: true,
     description:
-      "Google AI Studio (Gemini) key via the OpenAI-compatible endpoint. Used for lessons, chat, comprehension and vocabulary generation.",
+      "Google AI Studio (Gemini) key via the OpenAI-compatible endpoint. Used for lessons, chat, comprehension and vocabulary generation. gemini-3.5-flash-lite is the default (fastest, free tier); gemma-4-31b is the backup.",
   },
   {
     id: "openrouter",
@@ -257,7 +257,7 @@ export const DEFAULT_AI_SETTINGS: AISettings = {
   provider: "google",
   baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
   apiKey: "",
-  model: "gemma-4-31b",
+  model: "gemini-3.5-flash-lite",
   temperature: 0.7,
 };
 

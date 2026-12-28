@@ -72,7 +72,7 @@ export const useSettingsStore = create<SettingsState>()(
     }),
     {
       name: "langaroo-settings",
-      version: 3,
+      version: 4,
       migrate: (persisted, version) =>
         migratePersistedSettings(persisted, version) as SettingsState,
     }

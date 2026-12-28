@@ -122,7 +122,7 @@ Open **Settings → AI provider** and pick one:
 
 | Provider | Base URL | Notes |
 | --- | --- | --- |
-| Google Gemini (default) | `https://generativelanguage.googleapis.com/v1beta/openai` | Google AI Studio key via the OpenAI-compatible endpoint; `gemma-4-31b` (default) and `gemini-3.5-flash-lite` (backup, retried automatically when the default hits a quota/rate limit or is unavailable) |
+| Google Gemini (default) | `https://generativelanguage.googleapis.com/v1beta/openai` | Google AI Studio key via the OpenAI-compatible endpoint; `gemini-3.5-flash-lite` (default: fastest, free tier) and `gemma-4-31b` (backup, retried automatically on 404/429/503 when the default is unavailable). `gemini-helium`, `gemini-4-neon` and `gemini-4-carbon` can be typed in as custom models (Helium is free tier with a tight 20 RPD limit; Neon and Carbon are paid only) |
 | OpenRouter | `https://openrouter.ai/api/v1` | Bring your own OpenRouter key (not shared by this site) |
 | OpenAI | `https://api.openai.com/v1` | API key required |
 | Ollama | `http://localhost:11434/v1` | start with `OLLAMA_ORIGINS=* ollama serve` so the browser can call it |
@@ -130,7 +130,10 @@ Open **Settings → AI provider** and pick one:
 | Custom | any OpenAI-compatible URL | optional key |
 
 The key and endpoint are stored in `localStorage` on your device and only sent
-to that endpoint.
+to that endpoint. **Settings → AI provider** has a **Test AI** button that sends
+a one-line request with the current settings and shows `AI works (model)` or the
+exact error (including a 404 hint when a model name is not available on the
+endpoint), which makes a wrong model, key or URL easy to spot.
 
 The AI provider is used for grammar exercises, article grammar reviews,
 comprehension quizzes, tutor chat, vocabulary generation and the AI

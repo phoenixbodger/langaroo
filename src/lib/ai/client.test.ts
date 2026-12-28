@@ -15,7 +15,7 @@ const GOOGLE_SETTINGS = {
   provider: "google" as const,
   baseUrl: GEMINI,
   apiKey: "AIza-user",
-  model: "gemma-4-31b",
+  model: "gemini-3.5-flash-lite",
   temperature: 0.7,
 };
 
@@ -118,24 +118,27 @@ describe("isUsingSharedApiKey", () => {
 describe("fallbackModelFor", () => {
   it("maps the default Google model to its backup", () => {
     expect(
-      fallbackModelFor({ baseUrl: GEMINI, model: "gemma-4-31b" })
-    ).toBe("gemini-3.5-flash-lite");
+      fallbackModelFor({ baseUrl: GEMINI, model: "gemini-3.5-flash-lite" })
+    ).toBe("gemma-4-31b");
   });
 
   it("has no fallback for the backup itself, custom models or other endpoints", () => {
     expect(
-      fallbackModelFor({ baseUrl: GEMINI, model: "gemini-3.5-flash-lite" })
+      fallbackModelFor({ baseUrl: GEMINI, model: "gemma-4-31b" })
     ).toBeNull();
     expect(
       fallbackModelFor({ baseUrl: GEMINI, model: "my-custom-model" })
     ).toBeNull();
     expect(
-      fallbackModelFor({ baseUrl: OPENROUTER, model: "gemma-4-31b" })
+      fallbackModelFor({ baseUrl: GEMINI, model: "gemini-helium" })
+    ).toBeNull();
+    expect(
+      fallbackModelFor({ baseUrl: OPENROUTER, model: "gemini-3.5-flash-lite" })
     ).toBeNull();
     expect(
       fallbackModelFor({
         baseUrl: "http://localhost:11434/v1",
-        model: "gemma-4-31b",
+        model: "gemini-3.5-flash-lite",
       })
     ).toBeNull();
   });
@@ -191,8 +194,30 @@ describe("chatCompletion model fallback", () => {
 
     expect(result).toBe("backup answer");
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(requestModel(fetchMock, 0)).toBe("gemma-4-31b");
-    expect(requestModel(fetchMock, 1)).toBe("gemini-3.5-flash-lite");
+    expect(requestModel(fetchMock, 0)).toBe("gemini-3.5-flash-lite");
+    expect(requestModel(fetchMock, 1)).toBe("gemma-4-31b");
+  });
+
+  it("retries on 404 and names the missing model and Settings in the final error", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        errorResponse(404, "Not Found", '{"error":{"message":"model not found"}}')
+      )
+      .mockResolvedValueOnce(
+        errorResponse(404, "Not Found", '{"error":{"message":"model not found"}}')
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      chatCompletion({
+        settings: GOOGLE_SETTINGS,
+        messages: [{ role: "user", content: "hi" }],
+      })
+    ).rejects.toThrow(/Choose another model in Settings/);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(requestModel(fetchMock, 0)).toBe("gemini-3.5-flash-lite");
+    expect(requestModel(fetchMock, 1)).toBe("gemma-4-31b");
   });
 
   it("does not fall back when the user selected the backup model explicitly", async () => {
@@ -205,7 +230,7 @@ describe("chatCompletion model fallback", () => {
 
     await expect(
       chatCompletion({
-        settings: { ...GOOGLE_SETTINGS, model: "gemini-3.5-flash-lite" },
+        settings: { ...GOOGLE_SETTINGS, model: "gemma-4-31b" },
         messages: [{ role: "user", content: "hi" }],
       })
     ).rejects.toBeInstanceOf(AIError);
@@ -256,8 +281,8 @@ describe("chatCompletion model fallback", () => {
         settings: GOOGLE_SETTINGS,
         messages: [{ role: "user", content: "hi" }],
       })
-    ).rejects.toThrow(/backup model gemini-3.5-flash-lite/);
+    ).rejects.toThrow(/backup model gemma-4-31b/);
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(requestModel(fetchMock, 1)).toBe("gemini-3.5-flash-lite");
+    expect(requestModel(fetchMock, 1)).toBe("gemma-4-31b");
   });
 });

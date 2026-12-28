@@ -1,12 +1,12 @@
 import { DEFAULT_AI_SETTINGS } from "@/lib/constants";
 import type { AISettings } from "@/types";
 
-/** Google models removed in favour of gemma-4-31b / gemini-3.5-flash-lite */
-const REMOVED_GOOGLE_MODELS = new Set([
-  "gemini-helium",
-  "gemini-4-neon",
-  "gemini-4-carbon",
-]);
+/**
+ * Google model that is not available on the Gemini API (requests return 404).
+ * It was the app default and the result of the previous migration, so saved
+ * copies are switched to the current default.
+ */
+const REMOVED_GOOGLE_MODELS = new Set(["gemma-4-31b"]);
 
 /**
  * Migrate settings persisted by older versions of the app.
@@ -16,9 +16,11 @@ const REMOVED_GOOGLE_MODELS = new Set([
  * AI provider to the defaults (Google Gemini, which has a shared key). Users
  * who entered their own key keep their configuration.
  *
- * Version 2 → 3: the old Google models were removed. A saved removed model is
- * switched to the new default (gemma-4-31b); keys, custom model names and
- * other providers are left untouched.
+ * Version 3 → 4: gemma-4-31b is not available on the Gemini API (404), so
+ * gemini-3.5-flash-lite is the default with gemma-4-31b as its backup. A saved
+ * gemma-4-31b is switched to the new default; the other Google models
+ * (gemini-helium, gemini-4-neon, gemini-4-carbon), keys, custom model names
+ * and other providers are left untouched.
  */
 export function migratePersistedSettings(
   persisted: unknown,
@@ -32,7 +34,7 @@ export function migratePersistedSettings(
       next.ai = { ...DEFAULT_AI_SETTINGS };
     }
   }
-  if (version < 3) {
+  if (version < 4) {
     const ai = next.ai as Partial<AISettings> | undefined;
     if (
       ai?.provider === "google" &&
