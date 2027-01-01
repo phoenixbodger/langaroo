@@ -7,6 +7,7 @@ import type {
   LessonProgress,
   Reference,
   VocabularyList,
+  VocabularySentence,
   VocabularyWord,
 } from "@/types";
 
@@ -16,6 +17,7 @@ export interface BackupCollections {
   articles: Article[];
   vocabularyLists: VocabularyList[];
   vocabularyWords: VocabularyWord[];
+  vocabularySentences: VocabularySentence[];
   references: Reference[];
   lessonProgress: LessonProgress[];
   chatSessions: ChatSession[];
@@ -37,6 +39,7 @@ export async function exportBackup(): Promise<LangarooBackup> {
     articles,
     vocabularyLists,
     vocabularyWords,
+    vocabularySentences,
     references,
     lessonProgress,
     chatSessions,
@@ -46,6 +49,7 @@ export async function exportBackup(): Promise<LangarooBackup> {
     db.articles.toArray(),
     db.vocabularyLists.toArray(),
     db.vocabularyWords.toArray(),
+    db.vocabularySentences.toArray(),
     db.references.toArray(),
     db.lessonProgress.toArray(),
     db.chatSessions.toArray(),
@@ -57,6 +61,7 @@ export async function exportBackup(): Promise<LangarooBackup> {
     articles,
     vocabularyLists,
     vocabularyWords,
+    vocabularySentences,
     // Built-in references ship with the app; only user notes are backed up
     references: references.filter((reference) => !reference.isBuiltIn),
     lessonProgress,
@@ -145,6 +150,15 @@ export async function importBackup(input: unknown): Promise<ImportSummary> {
   if (words) {
     await db.vocabularyWords.bulkPut(words);
     summary.vocabularyWords = words.length;
+  }
+
+  const sentences = validRecords<VocabularySentence>(
+    data.vocabularySentences,
+    "id"
+  );
+  if (sentences) {
+    await db.vocabularySentences.bulkPut(sentences);
+    summary.vocabularySentences = sentences.length;
   }
 
   const references = validRecords<Reference>(data.references, "id");

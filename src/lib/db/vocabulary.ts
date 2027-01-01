@@ -4,6 +4,8 @@ import type {
   SrsGrade,
   VocabularyList,
   VocabularyListInput,
+  VocabularySentence,
+  VocabularySentenceInput,
   VocabularyWord,
   VocabularyWordInput,
 } from "@/types";
@@ -63,8 +65,10 @@ export async function deleteVocabularyList(id: string): Promise<void> {
     "rw",
     db.vocabularyLists,
     db.vocabularyWords,
+    db.vocabularySentences,
     async () => {
       await db.vocabularyWords.where("listId").equals(id).delete();
+      await db.vocabularySentences.where("listId").equals(id).delete();
       await db.vocabularyLists.delete(id);
     }
   );
@@ -162,6 +166,45 @@ export async function countWords(language?: LanguageCode): Promise<number> {
     return db.vocabularyWords.where("language").equals(language).count();
   }
   return db.vocabularyWords.count();
+}
+
+/* ----------------------------- Sentences ------------------------------- */
+
+export async function listSentences(
+  listId: string
+): Promise<VocabularySentence[]> {
+  const sentences = await db.vocabularySentences
+    .where("listId")
+    .equals(listId)
+    .toArray();
+  return sentences.sort((a, b) => a.createdAt - b.createdAt);
+}
+
+export async function listAllSentences(): Promise<VocabularySentence[]> {
+  return db.vocabularySentences.toArray();
+}
+
+/**
+ * Save a batch of generated sentences. Records in the same batch get
+ * increasing timestamps so they keep the order the AI returned them in.
+ */
+export async function createSentences(
+  inputs: VocabularySentenceInput[]
+): Promise<VocabularySentence[]> {
+  const now = Date.now();
+  const records: VocabularySentence[] = inputs.map((input, index) => ({
+    ...input,
+    id: createId(),
+    createdAt: now + index,
+    updatedAt: now + index,
+  }));
+  if (records.length === 0) return [];
+  await db.vocabularySentences.bulkAdd(records);
+  return records;
+}
+
+export async function deleteSentence(id: string): Promise<void> {
+  await db.vocabularySentences.delete(id);
 }
 
 async function touchList(listId: string): Promise<void> {

@@ -12,27 +12,46 @@ import {
 } from "@/components/ui/select";
 import { useChineseScript } from "@/hooks/useChineseScript";
 import { CHINESE_SCRIPTS, getLanguage } from "@/lib/constants";
-import type { ChineseScript, VocabularyList, VocabularyWord } from "@/types";
+import type {
+  ChineseScript,
+  VocabularyList,
+  VocabularySentence,
+  VocabularyWord,
+} from "@/types";
+import { PracticeSentences } from "./PracticeSentences";
 import { WordRow } from "./WordRow";
 
 interface ListDetailViewProps {
   list: VocabularyList;
   words: VocabularyWord[];
+  sentences: VocabularySentence[];
+  /** True while practice sentences are being generated for this list */
+  generatingSentences: boolean;
+  sentenceError: string | null;
+  aiReady: boolean;
   onBack: () => void;
   onAddWord: () => void;
   onEditWord: (word: VocabularyWord) => void;
   onDeleteWord: (word: VocabularyWord) => void;
   onStudy: () => void;
+  onGenerateSentences: (count: number) => void;
+  onDeleteSentence: (sentence: VocabularySentence) => void;
 }
 
 export function ListDetailView({
   list,
   words,
+  sentences,
+  generatingSentences,
+  sentenceError,
+  aiReady,
   onBack,
   onAddWord,
   onEditWord,
   onDeleteWord,
   onStudy,
+  onGenerateSentences,
+  onDeleteSentence,
 }: ListDetailViewProps) {
   const language = getLanguage(list.language);
   const { script, setChineseScript } = useChineseScript(list.language);
@@ -121,6 +140,17 @@ export function ListDetailView({
           ))}
         </ul>
       )}
+
+      <PracticeSentences
+        list={list}
+        words={words}
+        sentences={sentences}
+        generating={generatingSentences}
+        error={sentenceError}
+        aiReady={aiReady}
+        onGenerate={onGenerateSentences}
+        onDeleteSentence={onDeleteSentence}
+      />
     </div>
   );
 }

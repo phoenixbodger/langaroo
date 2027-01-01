@@ -52,5 +52,28 @@ export type VocabularyWordInput = Omit<
   srs?: Partial<SrsData>;
 };
 
+/**
+ * A practice sentence written by the AI from the words of a list. Sentences
+ * are stored per list and accumulate when more are generated.
+ */
+export interface VocabularySentence {
+  id: string;
+  listId: string;
+  language: LanguageCode;
+  /** The sentence in the target language */
+  text: string;
+  /** Translation of the sentence into the user's translation language */
+  translation?: string;
+  /** List words that appear in this sentence */
+  terms: string[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type VocabularySentenceInput = Omit<
+  VocabularySentence,
+  "id" | "createdAt" | "updatedAt"
+>;
+
 /** Grade given by the user during a study session */
 export type SrsGrade = "again" | "hard" | "good" | "easy";

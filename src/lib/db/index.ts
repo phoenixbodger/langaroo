@@ -9,6 +9,7 @@ import type {
   Reference,
   TranslationCacheEntry,
   VocabularyList,
+  VocabularySentence,
   VocabularyWord,
 } from "@/types";
 
@@ -20,6 +21,7 @@ export class LangarooDB extends Dexie {
   articles!: Table<Article, string>;
   vocabularyLists!: Table<VocabularyList, string>;
   vocabularyWords!: Table<VocabularyWord, string>;
+  vocabularySentences!: Table<VocabularySentence, string>;
   references!: Table<Reference, string>;
   lessonProgress!: Table<LessonProgress, string>;
   chatSessions!: Table<ChatSession, string>;
@@ -45,6 +47,9 @@ export class LangarooDB extends Dexie {
     });
     this.version(3).stores({
       grammarReviews: "id, articleId, language, createdAt",
+    });
+    this.version(4).stores({
+      vocabularySentences: "id, listId, language, createdAt",
     });
   }
 }

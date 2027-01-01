@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Bookmark, Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -21,13 +21,24 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useHydrated } from "@/hooks/useHydrated";
 import { useVocabulary } from "@/hooks/useVocabulary";
-import { getLanguage, LANGUAGES } from "@/lib/constants";
+import { isAIConfigured } from "@/lib/ai/client";
+import {
+  generateVocabularySentences,
+  termsInText,
+} from "@/lib/ai/sentences";
+import {
+  DEFAULT_TRANSLATION_TARGET,
+  getLanguage,
+  LANGUAGES,
+  TRANSLATION_TARGETS,
+} from "@/lib/constants";
 import { useSettingsStore } from "@/stores/settings-store";
 import type {
   LanguageCode,
   SrsGrade,
   VocabularyList,
   VocabularyListInput,
+  VocabularySentence,
   VocabularyWord,
   VocabularyWordInput,
 } from "@/types";
@@ -37,9 +48,14 @@ function VocabularyContent() {
   const searchParams = useSearchParams();
   const hydrated = useHydrated();
   const activeLanguage = useSettingsStore((state) => state.activeLanguage);
+  const aiSettings = useSettingsStore((state) => state.ai);
+  const translationTarget = useSettingsStore(
+    (state) => state.translationTarget ?? DEFAULT_TRANSLATION_TARGET
+  );
   const {
     lists,
     words,
+    sentences,
     loading,
     addList,
     editList,
@@ -48,6 +64,8 @@ function VocabularyContent() {
     editWord,
     removeWord,
     gradeWord,
+    addSentences,
+    removeSentence,
   } = useVocabulary();
 
   const [filterLang, setFilterLang] = useState<"all" | LanguageCode>("all");
@@ -57,6 +75,17 @@ function VocabularyContent() {
   const [editingList, setEditingList] = useState<VocabularyList | null>(null);
   const [wordDialogOpen, setWordDialogOpen] = useState(false);
   const [editingWord, setEditingWord] = useState<VocabularyWord | null>(null);
+  const [generatingListId, setGeneratingListId] = useState<string | null>(null);
+  const [sentenceError, setSentenceError] = useState<string | null>(null);
+  const generateControllerRef = useRef<AbortController | null>(null);
+
+  const aiReady = isAIConfigured(aiSettings);
+  const translationLabel = useMemo(
+    () =>
+      TRANSLATION_TARGETS.find((target) => target.code === translationTarget)
+        ?.label ?? "English",
+    [translationTarget]
+  );
 
   useEffect(() => {
     if (hydrated) setFilterLang(activeLanguage);
@@ -72,6 +101,16 @@ function VocabularyContent() {
     router.replace("/vocabulary", { scroll: false });
   }, [requestedListId, loading, lists, router]);
 
+  // Abort an in-flight generation when leaving the open list or the page
+  useEffect(() => {
+    return () => {
+      generateControllerRef.current?.abort();
+      generateControllerRef.current = null;
+      setGeneratingListId(null);
+      setSentenceError(null);
+    };
+  }, [selectedListId]);
+
   const wordsByList = useMemo(() => {
     const map = new Map<string, VocabularyWord[]>();
     for (const word of words) {
@@ -81,6 +120,19 @@ function VocabularyContent() {
     }
     return map;
   }, [words]);
+
+  const sentencesByList = useMemo(() => {
+    const map = new Map<string, VocabularySentence[]>();
+    for (const sentence of sentences) {
+      const bucket = map.get(sentence.listId);
+      if (bucket) bucket.push(sentence);
+      else map.set(sentence.listId, [sentence]);
+    }
+    for (const bucket of map.values()) {
+      bucket.sort((a, b) => a.createdAt - b.createdAt);
+    }
+    return map;
+  }, [sentences]);
 
   const dueByList = useMemo(() => {
     const map = new Map<string, number>();
@@ -108,6 +160,9 @@ function VocabularyContent() {
     ? (wordsByList.get(selectedListId) ?? [])
         .slice()
         .sort((a, b) => a.term.localeCompare(b.term))
+    : [];
+  const selectedSentences = selectedListId
+    ? sentencesByList.get(selectedListId) ?? []
     : [];
 
   function startStudy(listId?: string) {
@@ -153,6 +208,78 @@ function VocabularyContent() {
     toast.success("Word deleted");
   }
 
+  async function handleGenerateSentences(list: VocabularyList, count: number) {
+    if (generatingListId) return;
+    const listWords = (wordsByList.get(list.id) ?? []).slice();
+    if (listWords.length === 0) return;
+    if (!aiReady) {
+      setSentenceError(
+        "AI is not configured. Open Settings to choose a provider."
+      );
+      return;
+    }
+    const controller = new AbortController();
+    generateControllerRef.current = controller;
+    setSentenceError(null);
+    setGeneratingListId(list.id);
+    const terms = listWords.map((word) => word.term.trim()).filter(Boolean);
+    try {
+      const existing = sentencesByList.get(list.id) ?? [];
+      const result = await generateVocabularySentences({
+        settings: aiSettings,
+        language: list.language,
+        words: listWords.map((word) => ({
+          term: word.term,
+          definition: word.definition,
+        })),
+        existingTexts: existing.map((sentence) => sentence.text),
+        count,
+        translationLabel,
+        signal: controller.signal,
+      });
+      await addSentences(
+        result.sentences.map((sentence) => ({
+          listId: list.id,
+          language: list.language,
+          text: sentence.text,
+          translation: sentence.translation,
+          terms: termsInText(terms, sentence.text),
+        }))
+      );
+      const added = result.sentences.length;
+      toast.success(
+        `Added ${added} ${added === 1 ? "sentence" : "sentences"} to “${
+          list.name
+        }”`
+      );
+      if (result.missing.length > 0) {
+        toast.warning(`Not used yet: ${result.missing.join(", ")}`, {
+          description: "Generate more sentences to include them.",
+        });
+      }
+    } catch (err) {
+      if ((err as Error).name === "AbortError") return;
+      console.error(err);
+      setSentenceError(
+        err instanceof Error
+          ? err.message
+          : "Could not generate sentences. Please try again."
+      );
+    } finally {
+      if (generateControllerRef.current === controller) {
+        generateControllerRef.current = null;
+      }
+      setGeneratingListId((current) =>
+        current === list.id ? null : current
+      );
+    }
+  }
+
+  async function handleDeleteSentence(sentence: VocabularySentence) {
+    await removeSentence(sentence.id);
+    toast.success("Sentence deleted");
+  }
+
   if (studyQueue !== null) {
     return (
       <StudySession
@@ -171,6 +298,10 @@ function VocabularyContent() {
         <ListDetailView
           list={selectedList}
           words={selectedWords}
+          sentences={selectedSentences}
+          generatingSentences={generatingListId === selectedList.id}
+          sentenceError={sentenceError}
+          aiReady={aiReady}
           onBack={() => setSelectedListId(null)}
           onAddWord={() => {
             setEditingWord(null);
@@ -182,6 +313,12 @@ function VocabularyContent() {
           }}
           onDeleteWord={handleDeleteWord}
           onStudy={() => startStudy(selectedList.id)}
+          onGenerateSentences={(count) => {
+            void handleGenerateSentences(selectedList, count);
+          }}
+          onDeleteSentence={(sentence) => {
+            void handleDeleteSentence(sentence);
+          }}
         />
         <WordForm
           open={wordDialogOpen}

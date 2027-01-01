@@ -39,7 +39,11 @@ built-in voices and on-device translator as offline fallbacks.
   built-in sample sentence per language lets you try the
   reader without adding an article.
 - **Vocabulary** — lists, words with auto-suggested phonetics, flashcards and
-  SM-2 spaced repetition study sessions.
+  SM-2 spaced repetition study sessions. AI can also write practice sentences
+  from a list: a sentence may use several of its words, every word is used at
+  least once (missing words are asked for again), sentences are saved with the
+  list with their words highlighted and translated, and **Generate more
+  sentences** adds new ones without dropping the stored ones.
 - **References** — built-in pronunciation + grammar guides for every language
   and general IPA/study references, plus your own Markdown notes.
 - **Lessons**

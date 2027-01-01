@@ -2,10 +2,13 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
+  createSentences,
   createVocabularyList,
   createWord,
+  deleteSentence,
   deleteVocabularyList,
   deleteWord,
+  listAllSentences,
   listAllWords,
   listVocabularyLists,
   reviewWord,
@@ -16,6 +19,8 @@ import type {
   SrsGrade,
   VocabularyList,
   VocabularyListInput,
+  VocabularySentence,
+  VocabularySentenceInput,
   VocabularyWord,
   VocabularyWordInput,
 } from "@/types";
@@ -27,16 +32,19 @@ import type {
 export function useVocabulary() {
   const [lists, setLists] = useState<VocabularyList[]>([]);
   const [words, setWords] = useState<VocabularyWord[]>([]);
+  const [sentences, setSentences] = useState<VocabularySentence[]>([]);
   const [loading, setLoading] = useState(true);
 
   const refresh = useCallback(async () => {
     try {
-      const [nextLists, nextWords] = await Promise.all([
+      const [nextLists, nextWords, nextSentences] = await Promise.all([
         listVocabularyLists(),
         listAllWords(),
+        listAllSentences(),
       ]);
       setLists(nextLists);
       setWords(nextWords);
+      setSentences(nextSentences);
     } finally {
       setLoading(false);
     }
@@ -75,6 +83,9 @@ export function useVocabulary() {
     await deleteVocabularyList(id);
     setLists((prev) => prev.filter((list) => list.id !== id));
     setWords((prev) => prev.filter((word) => word.listId !== id));
+    setSentences((prev) =>
+      prev.filter((sentence) => sentence.listId !== id)
+    );
   }, []);
 
   const addWord = useCallback(
@@ -120,9 +131,26 @@ export function useVocabulary() {
     []
   );
 
+  const addSentences = useCallback(
+    async (inputs: VocabularySentenceInput[]): Promise<VocabularySentence[]> => {
+      const created = await createSentences(inputs);
+      if (created.length > 0) {
+        setSentences((prev) => [...prev, ...created]);
+      }
+      return created;
+    },
+    []
+  );
+
+  const removeSentence = useCallback(async (id: string): Promise<void> => {
+    await deleteSentence(id);
+    setSentences((prev) => prev.filter((sentence) => sentence.id !== id));
+  }, []);
+
   return {
     lists,
     words,
+    sentences,
     loading,
     refresh,
     addList,
@@ -132,5 +160,7 @@ export function useVocabulary() {
     editWord,
     removeWord,
     gradeWord,
+    addSentences,
+    removeSentence,
   };
 }
