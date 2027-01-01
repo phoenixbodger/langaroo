@@ -5,6 +5,7 @@ import {
   createSentences,
   createVocabularyList,
   createWord,
+  createWords,
   deleteSentence,
   deleteVocabularyList,
   deleteWord,
@@ -97,6 +98,17 @@ export function useVocabulary() {
     []
   );
 
+  const addWords = useCallback(
+    async (inputs: VocabularyWordInput[]): Promise<VocabularyWord[]> => {
+      const created = await createWords(inputs);
+      if (created.length > 0) {
+        setWords((prev) => [...prev, ...created]);
+      }
+      return created;
+    },
+    []
+  );
+
   const editWord = useCallback(
     async (
       id: string,
@@ -157,6 +169,7 @@ export function useVocabulary() {
     editList,
     removeList,
     addWord,
+    addWords,
     editWord,
     removeWord,
     gradeWord,

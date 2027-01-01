@@ -2,11 +2,15 @@
 
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Bookmark, Plus } from "lucide-react";
+import { Bookmark, Plus, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ListDetailView } from "@/components/vocabulary/ListDetailView";
 import { StudySession } from "@/components/vocabulary/StudySession";
+import {
+  VocabularyImportDialog,
+  type VocabularyImportValues,
+} from "@/components/vocabulary/VocabularyImportDialog";
 import { VocabularyListCard } from "@/components/vocabulary/VocabularyListCard";
 import { VocabularyListForm } from "@/components/vocabulary/VocabularyListForm";
 import { WordForm } from "@/components/vocabulary/WordForm";
@@ -61,6 +65,7 @@ function VocabularyContent() {
     editList,
     removeList,
     addWord,
+    addWords,
     editWord,
     removeWord,
     gradeWord,
@@ -77,6 +82,10 @@ function VocabularyContent() {
   const [editingWord, setEditingWord] = useState<VocabularyWord | null>(null);
   const [generatingListId, setGeneratingListId] = useState<string | null>(null);
   const [sentenceError, setSentenceError] = useState<string | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importTargetList, setImportTargetList] = useState<VocabularyList | null>(
+    null
+  );
   const generateControllerRef = useRef<AbortController | null>(null);
 
   const aiReady = isAIConfigured(aiSettings);
@@ -208,6 +217,96 @@ function VocabularyContent() {
     toast.success("Word deleted");
   }
 
+  function openImport(target: VocabularyList | null = null) {
+    setImportTargetList(target);
+    setImportOpen(true);
+  }
+
+  /**
+   * Save the parsed files: each item becomes a new list or is added to the
+   * chosen existing list. Words already in the target list are skipped.
+   */
+  async function handleImport(items: VocabularyImportValues[]) {
+    const termsByList = new Map<string, Set<string>>();
+    const termsFor = (listId: string) => {
+      let terms = termsByList.get(listId);
+      if (!terms) {
+        terms = new Set(
+          words
+            .filter((word) => word.listId === listId)
+            .map((word) => word.term.trim().toLowerCase())
+        );
+        termsByList.set(listId, terms);
+      }
+      return terms;
+    };
+
+    let lastList: VocabularyList | null = null;
+    let imported = 0;
+    let duplicates = 0;
+
+    for (const item of items) {
+      let list = item.listId
+        ? lists.find((entry) => entry.id === item.listId) ?? null
+        : null;
+      if (!list) {
+        list = await addList({ name: item.name, language: item.language });
+      }
+      const existing = termsFor(list.id);
+      const fresh = item.words.filter((word) => {
+        const key = word.term.trim().toLowerCase();
+        if (existing.has(key)) {
+          duplicates += 1;
+          return false;
+        }
+        existing.add(key);
+        return true;
+      });
+      if (fresh.length > 0) {
+        await addWords(
+          fresh.map((word) => ({
+            listId: list.id,
+            language: list.language,
+            term: word.term,
+            definition: word.definition,
+            phonetics: word.phonetics,
+            example: word.example,
+            exampleTranslation: word.exampleTranslation,
+            notes: word.notes,
+            tags: word.tags,
+          }))
+        );
+        imported += fresh.length;
+      }
+      lastList = list;
+    }
+
+    // Make sure imported lists are visible when the filter would hide them
+    if (
+      filterLang !== "all" &&
+      items.some((item) => item.listId === null && item.language !== filterLang)
+    ) {
+      setFilterLang("all");
+    }
+
+    const target = lastList;
+    if (imported === 0) {
+      toast.info("Nothing new to import — those words are already in the list.");
+      return;
+    }
+    toast.success(`Imported ${imported} ${imported === 1 ? "word" : "words"}`, {
+      description:
+        duplicates > 0
+          ? `${duplicates} duplicate ${
+              duplicates === 1 ? "word was" : "words were"
+            } skipped.`
+          : undefined,
+      action: target
+        ? { label: "Open list", onClick: () => setSelectedListId(target.id) }
+        : undefined,
+    });
+  }
+
   async function handleGenerateSentences(list: VocabularyList, count: number) {
     if (generatingListId) return;
     const listWords = (wordsByList.get(list.id) ?? []).slice();
@@ -280,6 +379,17 @@ function VocabularyContent() {
     toast.success("Sentence deleted");
   }
 
+  const importDialog = (
+    <VocabularyImportDialog
+      open={importOpen}
+      onOpenChange={setImportOpen}
+      defaultLanguage={activeLanguage}
+      lists={lists}
+      targetList={importTargetList}
+      onImport={handleImport}
+    />
+  );
+
   if (studyQueue !== null) {
     return (
       <StudySession
@@ -307,6 +417,7 @@ function VocabularyContent() {
             setEditingWord(null);
             setWordDialogOpen(true);
           }}
+          onImportWords={() => openImport(selectedList)}
           onEditWord={(word) => {
             setEditingWord(word);
             setWordDialogOpen(true);
@@ -328,6 +439,7 @@ function VocabularyContent() {
           language={editingWord?.language ?? selectedList.language}
           onSubmit={handleWordSubmit}
         />
+        {importDialog}
       </>
     );
   }
@@ -339,7 +451,10 @@ function VocabularyContent() {
         title="Vocabulary"
         description="Organize words into lists and review them with spaced repetition (SM-2)."
         action={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => openImport()}>
+              <Upload className="h-4 w-4" /> Import
+            </Button>
             <Button variant="outline" onClick={() => startStudy()}>
               Study all due
             </Button>
@@ -392,17 +507,22 @@ function VocabularyContent() {
               <p className="font-medium">No vocabulary lists yet</p>
               <p className="mt-1 text-sm text-muted-foreground">
                 Create a list for {getLanguage(activeLanguage).name} and start
-                adding words — or click words while reading to save them here.
+                adding words, import your own list from a file — or click words
+                while reading to save them here.
               </p>
-              <Button
-                className="mt-4"
-                onClick={() => {
-                  setEditingList(null);
-                  setListDialogOpen(true);
-                }}
-              >
-                <Plus className="h-4 w-4" /> Create your first list
-              </Button>
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
+                <Button
+                  onClick={() => {
+                    setEditingList(null);
+                    setListDialogOpen(true);
+                  }}
+                >
+                  <Plus className="h-4 w-4" /> Create your first list
+                </Button>
+                <Button variant="outline" onClick={() => openImport()}>
+                  <Upload className="h-4 w-4" /> Import a file
+                </Button>
+              </div>
             </>
           ) : (
             <>
@@ -440,6 +560,8 @@ function VocabularyContent() {
         defaultLanguage={activeLanguage}
         onSubmit={handleListSubmit}
       />
+
+      {importDialog}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Plus } from "lucide-react";
+import { ArrowLeft, Plus, Upload } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -31,6 +31,7 @@ interface ListDetailViewProps {
   aiReady: boolean;
   onBack: () => void;
   onAddWord: () => void;
+  onImportWords: () => void;
   onEditWord: (word: VocabularyWord) => void;
   onDeleteWord: (word: VocabularyWord) => void;
   onStudy: () => void;
@@ -47,6 +48,7 @@ export function ListDetailView({
   aiReady,
   onBack,
   onAddWord,
+  onImportWords,
   onEditWord,
   onDeleteWord,
   onStudy,
@@ -109,6 +111,9 @@ export function ListDetailView({
               </SelectContent>
             </Select>
           )}
+          <Button variant="outline" onClick={onImportWords}>
+            <Upload className="h-4 w-4" /> Import
+          </Button>
           <Button onClick={onAddWord}>
             <Plus className="h-4 w-4" /> Add word
           </Button>
@@ -122,11 +127,17 @@ export function ListDetailView({
         <div className="rounded-lg border border-dashed p-10 text-center">
           <p className="font-medium">This list is empty</p>
           <p className="mt-1 text-sm text-muted-foreground">
-            Add words manually or click words while reading an article.
+            Add words manually, import a file, or click words while reading an
+            article.
           </p>
-          <Button className="mt-4" onClick={onAddWord}>
-            <Plus className="h-4 w-4" /> Add your first word
-          </Button>
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            <Button onClick={onAddWord}>
+              <Plus className="h-4 w-4" /> Add your first word
+            </Button>
+            <Button variant="outline" onClick={onImportWords}>
+              <Upload className="h-4 w-4" /> Import a file
+            </Button>
+          </div>
         </div>
       ) : (
         <ul className="flex flex-col gap-2">

@@ -39,11 +39,20 @@ built-in voices and on-device translator as offline fallbacks.
   built-in sample sentence per language lets you try the
   reader without adding an article.
 - **Vocabulary** — lists, words with auto-suggested phonetics, flashcards and
-  SM-2 spaced repetition study sessions. AI can also write practice sentences
-  from a list: a sentence may use several of its words, every word is used at
-  least once (missing words are asked for again), sentences are saved with the
-  list with their words highlighted and translated, and **Generate more
-  sentences** adds new ones without dropping the stored ones.
+  SM-2 spaced repetition study sessions. Import your own vocabulary lists
+  from **CSV, TSV, TXT, Markdown or JSON** files: drag and drop (or pick)
+  files on the Vocabulary page or inside a list, review the parsed words,
+  then save each file as a new list or add its words to an existing list
+  (duplicates are skipped). CSV/TSV columns are `word, definition, phonetics`
+  with an optional header row (optional `example`, `example translation`,
+  `notes` and `tags` columns are read too), plain text/Markdown uses one
+  `word - definition` (or `word: definition`) entry per line, and JSON is an
+  array of `{ "term", "definition", "phonetics" }` objects. AI can also write
+  practice sentences from a list: a sentence may use several of its words,
+  every word is used at least once (missing words are asked for again),
+  sentences are saved with the list with their words highlighted and
+  translated, and **Generate more sentences** adds new ones without dropping
+  the stored ones.
 - **References** — built-in pronunciation + grammar guides for every language
   and general IPA/study references, plus your own Markdown notes.
 - **Lessons**
@@ -215,14 +224,14 @@ src/
     layout/                Sidebar, header, language selector, theme toggle, install button
     articles/              Article cards, markdown editor dialog, file import dialog
     reader/                ReaderView, SentenceView, controls, add-word dialog, picker
-    vocabulary/            Lists, word form/row, flashcards, SRS study session
+    vocabulary/            Lists, word form/row, flashcards, SRS study session, import dialog
     references/            Reference cards, form, detail
     lessons/               ExercisePlayer (grammar exercises)
     markdown/              Sanitized Markdown renderer
     ui/                    shadcn/ui primitives
   lib/
     db/                    Dexie schema, repositories and JSON backup/restore
-    import/                On-device article import: PDF (pdf.js), TXT/MD, HTML, RTF, DOCX, ODT, EPUB
+    import/                On-device imports: articles (PDF via pdf.js, TXT/MD, HTML, RTF, DOCX, ODT, EPUB) and vocabulary lists (CSV/TSV/TXT/MD/JSON)
     phonetics/             12 language providers + safe engine with identity fallback
     ai/                    OpenAI-compatible client, prompts, JSON parsing
     lessons/, references/  Built-in grammar lessons and reference content
@@ -277,4 +286,10 @@ scripts/generate-icons.mjs       Regenerates the PNG PWA icons (npm run generate
   used; the worker, CMaps and standard fonts are served from `/pdfjs` (copied
   from `node_modules` at install/build) and cached by the service worker, so
   later imports work offline.
+- Vocabulary import runs entirely in the browser. Files are capped at 5 MB;
+  CSV/TSV files may use comma, semicolon, tab or pipe delimiters with quoted
+  fields, and UTF-8/UTF-16/GBK/Windows-1252 encodings are decoded. XLSX files
+  are not read directly (export your spreadsheet or deck as CSV/TSV first),
+  phonetics are taken from the file and not generated during import, and a
+  word repeated within a file or already in the target list is skipped.
 - Data is per-browser. Clearing site data removes everything.

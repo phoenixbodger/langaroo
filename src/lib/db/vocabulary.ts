@@ -115,6 +115,32 @@ export async function createWord(
   return word;
 }
 
+/**
+ * Save a batch of words (e.g. an imported list). Records in the same batch get
+ * increasing timestamps so they keep the order they were imported in.
+ */
+export async function createWords(
+  inputs: VocabularyWordInput[]
+): Promise<VocabularyWord[]> {
+  const now = Date.now();
+  const records: VocabularyWord[] = inputs.map((input, index) => ({
+    ...input,
+    id: createId(),
+    srs: { ...initialSrsData(), ...input.srs },
+    createdAt: now + index,
+    updatedAt: now + index,
+  }));
+  if (records.length === 0) return [];
+  await db.transaction("rw", db.vocabularyWords, db.vocabularyLists, async () => {
+    await db.vocabularyWords.bulkAdd(records);
+    const listIds = new Set(records.map((record) => record.listId));
+    for (const listId of listIds) {
+      await touchList(listId);
+    }
+  });
+  return records;
+}
+
 export async function updateWord(
   id: string,
   patch: Partial<VocabularyWordInput>
