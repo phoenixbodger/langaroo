@@ -40,9 +40,13 @@ built-in voices and on-device translator as offline fallbacks.
   built-in sample sentence per language lets you try the
   reader without adding an article.
 - **Vocabulary** — lists, words with auto-suggested phonetics, flashcards and
-  SM-2 spaced repetition study sessions. Import your own vocabulary lists
-  from **CSV, TSV, TXT, Markdown or JSON** files: drag and drop (or pick)
-  files on the Vocabulary page or inside a list, review the parsed words,
+  SM-2 spaced repetition study sessions. A list's **Review** tab flips through
+  all of its words as plain flashcards (nothing is scheduled or graded): pick
+  whether the word or the definition is shown first, shuffle the deck, and
+  move between cards with the buttons or the arrow keys. Import your own
+  vocabulary lists from **CSV, TSV, TXT, Markdown or JSON** files: drag and
+  drop (or pick) files on the Vocabulary page or inside a list, review the
+  parsed words,
   then save each file as a new list or add its words to an existing list
   (duplicates are skipped). CSV/TSV columns are `word, definition, phonetics`
   with an optional header row (optional `example`, `example translation`,

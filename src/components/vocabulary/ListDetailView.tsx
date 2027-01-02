@@ -20,6 +20,7 @@ import type {
   VocabularyWord,
 } from "@/types";
 import { PracticeSentences } from "./PracticeSentences";
+import { ReviewSession } from "./ReviewSession";
 import { WordRow } from "./WordRow";
 
 interface ListDetailViewProps {
@@ -128,6 +129,7 @@ export function ListDetailView({
         <TabsList className="mb-4">
           <TabsTrigger value="words">Words</TabsTrigger>
           <TabsTrigger value="sentences">Sentences</TabsTrigger>
+          <TabsTrigger value="review">Review</TabsTrigger>
         </TabsList>
 
         <TabsContent value="words">
@@ -179,6 +181,10 @@ export function ListDetailView({
               onDeleteSentence={onDeleteSentence}
             />
           )}
+        </TabsContent>
+
+        <TabsContent value="review">
+          <ReviewSession words={words} />
         </TabsContent>
       </Tabs>
     </div>
