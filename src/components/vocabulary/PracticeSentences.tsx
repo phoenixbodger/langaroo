@@ -91,7 +91,7 @@ export function PracticeSentences({
   const convertedTerms = terms.map(convert);
 
   return (
-    <Card className="mt-8">
+    <Card>
       <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 space-y-0">
         <div className="min-w-0">
           <CardTitle className="text-base">Practice sentences</CardTitle>

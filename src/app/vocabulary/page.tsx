@@ -406,6 +406,7 @@ function VocabularyContent() {
     return (
       <>
         <ListDetailView
+          key={selectedList.id}
           list={selectedList}
           words={selectedWords}
           sentences={selectedSentences}

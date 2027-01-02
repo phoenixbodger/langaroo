@@ -10,6 +10,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useChineseScript } from "@/hooks/useChineseScript";
 import { CHINESE_SCRIPTS, getLanguage } from "@/lib/constants";
 import type {
@@ -123,45 +124,63 @@ export function ListDetailView({
         </div>
       </div>
 
-      {words.length === 0 ? (
-        <div className="rounded-lg border border-dashed p-10 text-center">
-          <p className="font-medium">This list is empty</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Add words manually, import a file, or click words while reading an
-            article.
-          </p>
-          <div className="mt-4 flex flex-wrap justify-center gap-2">
-            <Button onClick={onAddWord}>
-              <Plus className="h-4 w-4" /> Add your first word
-            </Button>
-            <Button variant="outline" onClick={onImportWords}>
-              <Upload className="h-4 w-4" /> Import a file
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <ul className="flex flex-col gap-2">
-          {words.map((word) => (
-            <WordRow
-              key={word.id}
-              word={word}
-              onEdit={onEditWord}
-              onDelete={onDeleteWord}
-            />
-          ))}
-        </ul>
-      )}
+      <Tabs defaultValue="words">
+        <TabsList className="mb-4">
+          <TabsTrigger value="words">Words</TabsTrigger>
+          <TabsTrigger value="sentences">Sentences</TabsTrigger>
+        </TabsList>
 
-      <PracticeSentences
-        list={list}
-        words={words}
-        sentences={sentences}
-        generating={generatingSentences}
-        error={sentenceError}
-        aiReady={aiReady}
-        onGenerate={onGenerateSentences}
-        onDeleteSentence={onDeleteSentence}
-      />
+        <TabsContent value="words">
+          {words.length === 0 ? (
+            <div className="rounded-lg border border-dashed p-10 text-center">
+              <p className="font-medium">This list is empty</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Add words manually, import a file, or click words while reading
+                an article.
+              </p>
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
+                <Button onClick={onAddWord}>
+                  <Plus className="h-4 w-4" /> Add your first word
+                </Button>
+                <Button variant="outline" onClick={onImportWords}>
+                  <Upload className="h-4 w-4" /> Import a file
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {words.map((word) => (
+                <WordRow
+                  key={word.id}
+                  word={word}
+                  onEdit={onEditWord}
+                  onDelete={onDeleteWord}
+                />
+              ))}
+            </ul>
+          )}
+        </TabsContent>
+
+        <TabsContent value="sentences">
+          {words.length === 0 ? (
+            <div className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">
+              This list has no words yet — add or import words to generate
+              practice sentences.
+            </div>
+          ) : (
+            <PracticeSentences
+              list={list}
+              words={words}
+              sentences={sentences}
+              generating={generatingSentences}
+              error={sentenceError}
+              aiReady={aiReady}
+              onGenerate={onGenerateSentences}
+              onDeleteSentence={onDeleteSentence}
+            />
+          )}
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
