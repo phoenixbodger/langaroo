@@ -12,6 +12,7 @@ import {
   Library,
   MessageSquare,
   Plus,
+  Puzzle,
   SpellCheck,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -232,8 +233,8 @@ export default function HomePage() {
               <GraduationCap className="h-4 w-4" aria-hidden /> Lessons
             </CardTitle>
             <CardDescription>
-              Practice grammar exercises, chat with an AI tutor, and test
-              reading comprehension.
+              Practice grammar exercises, chat with an AI tutor, test reading
+              comprehension, and play vocabulary games.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-2">
@@ -250,6 +251,11 @@ export default function HomePage() {
             <Button size="sm" variant="outline" asChild>
               <Link href="/lessons/comprehension">
                 <ClipboardCheck className="h-4 w-4" /> Comprehension
+              </Link>
+            </Button>
+            <Button size="sm" variant="outline" asChild>
+              <Link href="/lessons/vocabulary">
+                <Puzzle className="h-4 w-4" /> Vocabulary
               </Link>
             </Button>
           </CardContent>

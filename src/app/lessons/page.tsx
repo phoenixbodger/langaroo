@@ -4,6 +4,7 @@ import {
   ClipboardCheck,
   GraduationCap,
   MessageSquare,
+  Puzzle,
   SpellCheck,
 } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -38,6 +39,13 @@ const CATEGORIES = [
       "Answer AI-generated questions about your articles and get instant feedback on your answers.",
     icon: ClipboardCheck,
   },
+  {
+    href: "/lessons/vocabulary",
+    title: "Vocabulary",
+    description:
+      "Play word games with your vocabulary lists: listen and write words or definitions, and translate AI practice sentences.",
+    icon: Puzzle,
+  },
 ];
 
 export default function LessonsPage() {
@@ -46,9 +54,9 @@ export default function LessonsPage() {
       <PageHeader
         icon={GraduationCap}
         title="Lessons"
-        description="Choose how you want to practice: structured grammar, an AI conversation partner, or reading comprehension quizzes."
+        description="Choose how you want to practice: structured grammar, an AI conversation partner, reading comprehension quizzes, or vocabulary games."
       />
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2">
         {CATEGORIES.map((category) => {
           const Icon = category.icon;
           return (

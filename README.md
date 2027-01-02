@@ -35,7 +35,8 @@ built-in voices and on-device translator as offline fallbacks.
   definition, phonetics, and context sentence prefilled. Chinese can be shown
   in Simplified or Traditional characters (or exactly as written); the same
   setting applies to the vocabulary lists, flashcards and lessons (grammar,
-  AI chat and reading comprehension), and never modifies the saved text. A
+  AI chat, reading comprehension and vocabulary games), and never modifies the
+  saved text. A
   built-in sample sentence per language lets you try the
   reader without adding an article.
 - **Vocabulary** — lists, words with auto-suggested phonetics, flashcards and
@@ -78,6 +79,17 @@ built-in voices and on-device translator as offline fallbacks.
     (default English, shared with the reader) translates each question, its
     options, the expected answer and the feedback, for one question or all at
     once.
+  - **Vocabulary** — word games played with your vocabulary lists. Pick a
+    list and choose a game: **Listen / Write** reads a word aloud (write its
+    definition) or reads a definition aloud (write the word), with a hint
+    button that turns the question into multiple choice built from the other
+    words of the list; **Translate** quizzes the AI practice sentences of the
+    list, either target language → translation target, translation target →
+    target language, or a mixed round, and offers to generate the sentences on
+    the spot when the list has none yet. Answers are checked locally and
+    graded leniently by the AI (with feedback) when one is configured; Chinese
+    lists follow the Simplified/Traditional script setting (selectable on the
+    page or in Settings → Chinese text).
 - **Backup & restore** — export all articles, vocabulary, notes, chats, quizzes,
   grammar reviews and progress to a JSON file from Settings and merge a backup
   back in.

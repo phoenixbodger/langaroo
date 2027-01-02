@@ -292,6 +292,16 @@ export const CHINESE_SCRIPTS: { id: ChineseScript; label: string }[] = [
   { id: "traditional", label: "Traditional (繁體)" },
 ];
 
+/**
+ * BCP-47 tag used to read text aloud in a translation target language. English
+ * is not one of the app's target languages, so it maps on its own; every other
+ * code uses the matching language definition, falling back to the code itself.
+ */
+export function translationTargetTtsLang(code: string): string {
+  if (code === "en") return "en-US";
+  return LANGUAGE_MAP[code as LanguageCode]?.ttsLang ?? code;
+}
+
 export const TRANSLATION_ENGINES: { id: TranslationEngine; label: string }[] = [
   { id: "auto", label: "Auto (Azure, then AI, then on-device)" },
   { id: "azure", label: "Azure Translator (cloud)" },
