@@ -42,6 +42,7 @@ import type {
   VocabularySentence,
   VocabularyWord,
 } from "@/types";
+import { ExportSentencesMenu } from "./ExportSentencesMenu";
 
 /** Batch sizes offered in the sentence count selector */
 export const SENTENCE_COUNTS = [5, 8, 12, 20];
@@ -106,6 +107,9 @@ export function PracticeSentences({
           </CardDescription>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {sentences.length > 0 && (
+            <ExportSentencesMenu list={list} sentences={sentences} />
+          )}
           <Select
             value={String(count)}
             onValueChange={(value) => setCount(Number(value))}

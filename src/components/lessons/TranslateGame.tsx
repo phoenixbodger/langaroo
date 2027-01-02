@@ -23,6 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { SENTENCE_COUNTS } from "@/components/vocabulary/PracticeSentences";
+import { ExportSentencesMenu } from "@/components/vocabulary/ExportSentencesMenu";
 import { DEFAULT_SENTENCE_COUNT, splitHighlightRuns } from "@/lib/ai/sentences";
 import { getLanguage } from "@/lib/constants";
 import {
@@ -336,7 +337,10 @@ export function TranslateGame({
               </SelectContent>
             </Select>
           </div>
-          <Button onClick={startRound}>Start</Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <ExportSentencesMenu list={list} sentences={sentences} />
+            <Button onClick={startRound}>Start</Button>
+          </div>
         </div>
         <p className="mt-3 text-xs text-muted-foreground">
           {eligible.length} {eligible.length === 1 ? "sentence" : "sentences"}{" "}

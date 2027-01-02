@@ -53,7 +53,11 @@ built-in voices and on-device translator as offline fallbacks.
   every word is used at least once (missing words are asked for again),
   sentences are saved with the list with their words highlighted and
   translated, and **Generate more sentences** adds new ones without dropping
-  the stored ones.
+  the stored ones. The sentence list can be saved with the **Export** button
+  (in the list's Sentences tab and on the vocabulary game screen) as **CSV**
+  (`sentence,translation,words`), **Markdown** or **JSON** — built on this
+  device and named after the list, e.g.
+  `la-llave-sentences-2027-01-01.csv`.
 - **References** — built-in pronunciation + grammar guides for every language
   and general IPA/study references, plus your own Markdown notes.
 - **Lessons**
